@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
-// Mesmo identificador do legado: o contrato da resposta deve ser identico.
 const SERVICO = 'cr-digital-legado';
 
 export interface HealthOk {
@@ -52,7 +51,6 @@ export class HealthService {
     }
   }
 
-  // Erros de conexao recusada (ex.: AggregateError) chegam com message vazia.
   private describeError(error: unknown): string {
     if (error instanceof Error) {
       const code = (error as NodeJS.ErrnoException).code;

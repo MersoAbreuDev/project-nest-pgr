@@ -2,10 +2,6 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Pool, QueryResult, QueryResultRow } from 'pg';
 import { loadDatabaseConfig } from '../config/app.config';
 
-/**
- * Unico ponto de acesso ao PostgreSQL. Mantem um pool de conexoes
- * reutilizaveis (o legado abria uma conexao nova por consulta).
- */
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
   private readonly logger = new Logger(DatabaseService.name);
@@ -24,7 +20,6 @@ export class DatabaseService implements OnModuleDestroy {
       connectionTimeoutMillis: config.connectionTimeoutMillis,
     });
 
-    // Sem este handler, um erro em conexao ociosa derruba o processo.
     this.pool.on('error', (error) => {
       this.logger.error(`Erro em conexao ociosa do pool: ${error.message}`);
     });
