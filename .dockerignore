@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+sql
+scripts
+test
+.git
+.gitignore
+*.log
+.env
+.env.*
+README.md

@@ -1,0 +1,35 @@
+services:
+  pgr-postgres:
+    image: postgres:16-alpine
+    container_name: pgr-postgres
+    environment:
+      POSTGRES_DB: pgr_teste
+      POSTGRES_USER: pgr_dev
+      POSTGRES_PASSWORD: pgr_dev_password
+    ports:
+      - "${PGR_DB_PORT:-55432}:5432"
+    volumes:
+      - pgr_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pgr_dev -d pgr_teste"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  pgr-api:
+    build: .
+    container_name: pgr-api
+    depends_on:
+      pgr-postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3300
+      PGR_DB_HOST: pgr-postgres
+      PGR_DB_PORT: 5432
+      PGR_DB_NAME: pgr_teste
+      PGR_DB_USER: pgr_dev
+      PGR_DB_PASSWORD: pgr_dev_password
+    ports:
+      - "${API_PORT:-3300}:3300"
+    restart: unless-stopped
+volumes:
+  pgr_postgres_data:
