@@ -80,5 +80,8 @@ Banco fora (`500`):
 
 ```bash
 npm test            # unitarios
-npm run test:e2e    # contrato HTTP (banco mockado, nao precisa de Docker)
+npm run test:cov    # unitarios com cobertura (falha se ficar abaixo de 90%)
+npm run test:e2e    # integracao HTTP (banco mockado, nao precisa de Docker)
 ```
+
+As decisoes tecnicas (tratamento de erros, estrategia de testes, desempenho) estao em [DECISOES.md](./DECISOES.md).

@@ -50,6 +50,15 @@ describe('HealthService', () => {
     });
   });
 
+  it('usa o nome do erro quando nao ha mensagem nem codigo', async () => {
+    const service = criarService(jest.fn().mockRejectedValue(new TypeError('')));
+
+    await expect(service.check()).resolves.toMatchObject({
+      status: 'erro',
+      detalhe: 'TypeError',
+    });
+  });
+
   it('retorna erro quando o banco responde algo diferente de 1', async () => {
     const service = criarService(
       jest.fn().mockResolvedValue({ rows: [{ ok: 2 }] }),

@@ -10,6 +10,21 @@ describe('app.config', () => {
       expect(loadServerPort({ PORT: '4000' })).toBe(4000);
     });
 
+    it('le de process.env quando nenhum ambiente e informado', () => {
+      const original = process.env.PORT;
+      process.env.PORT = '4321';
+
+      try {
+        expect(loadServerPort()).toBe(4321);
+      } finally {
+        if (original === undefined) {
+          delete process.env.PORT;
+        } else {
+          process.env.PORT = original;
+        }
+      }
+    });
+
     it.each(['abc', '0', '-5', '   ', ''])(
       'ignora PORT invalida (%p) e usa o padrao',
       (valor) => {
@@ -29,6 +44,21 @@ describe('app.config', () => {
         poolMax: 20,
         connectionTimeoutMillis: 3000,
       });
+    });
+
+    it('le de process.env quando nenhum ambiente e informado', () => {
+      const original = process.env.PGR_DB_NAME;
+      process.env.PGR_DB_NAME = 'banco_do_processo';
+
+      try {
+        expect(loadDatabaseConfig().database).toBe('banco_do_processo');
+      } finally {
+        if (original === undefined) {
+          delete process.env.PGR_DB_NAME;
+        } else {
+          process.env.PGR_DB_NAME = original;
+        }
+      }
     });
 
     it('le as variaveis PGR_DB_* e remove espacos', () => {
