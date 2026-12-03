@@ -36,10 +36,52 @@ PORT=3300 PGR_DB_HOST=localhost PGR_DB_PORT=55432 npm run start:prod
 
 ## Pre-requisitos
 
-- Node.js 20 ou superior
-- Banco PostgreSQL no ar e carregado (na raiz do repositorio: `./scripts/carga.sh`)
+- Docker e Docker Compose
+- Node.js 20 ou superior (necessario para a carga de dados e para rodar sem Docker)
+- Banco PostgreSQL no ar e carregado (`./scripts/carga.sh`)
 
-## Como rodar
+## Estrutura de infra
+
+| Arquivo | Funcao |
+|---|---|
+| `docker-compose.yml` | Servico `pgr-postgres` (mesmo modelo fornecido no desafio) e servico `pgr-api` |
+| `Dockerfile` | Build em dois estagios (compila com todas as dependencias, imagem final so com as de producao) |
+| `scripts/carga.sh` | Gera os dados sinteticos, sobe o banco, aplica o esquema e carrega os CSVs |
+| `scripts/gerar-dados.js` | Gerador deterministico dos CSVs (semente `20261130`) |
+| `sql/schema.sql` | Esquema das tabelas |
+
+Os CSVs em `sql/dados/` sao gerados pela carga e nao sao versionados.
+
+## Como rodar com Docker
+
+```bash
+./scripts/carga.sh
+docker compose up -d --build pgr-api
+```
+
+A API fica em `http://localhost:3300`. Se a porta estiver ocupada (por exemplo, pelo legado), use outra:
+
+```bash
+API_PORT=3301 docker compose up -d --build pgr-api
+```
+
+Dentro do compose a API se conecta ao banco pelo nome do servico (`pgr-postgres:5432`), sem passar pela porta publicada no host.
+
+Comandos uteis:
+
+```bash
+docker compose ps
+docker compose logs -f pgr-api
+docker compose down
+```
+
+`docker compose down` mantem os dados (volume `pgr_postgres_data`). Para apagar tudo, incluindo os dados, use `docker compose down -v`.
+
+O container `pgr-postgres` usa o nome e a porta `55432` do compose do desafio. Se o compose da raiz do repositorio estiver rodando, derrube-o antes (`docker compose -f ../docker-compose.yml down`) para evitar conflito de nome e de porta.
+
+## Como rodar sem Docker para a API
+
+Mantenha apenas o banco no Docker (`./scripts/carga.sh`) e rode a API com Node:
 
 ```bash
 npm install
