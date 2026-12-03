@@ -1,12 +1,12 @@
 # project-pgr
 
-Backend de substituicao do CR Digital (legado em `../legado/`).
+Backend de substituicao do CR Digital (legado em `../legado/`), em NestJS (Node + TypeScript) com acesso direto ao PostgreSQL via `pg` (pool de conexoes).
 
 ## Status das rotas
 
 | Rota | Status |
 |---|---|
-| `GET /health` | Implementada na branch `feature/api-health` |
+| `GET /health` | Implementada |
 | `GET /api/escalonamentos` | Pendente |
 | `GET /api/piaps` | Pendente |
 | `GET /api/reunioes` | Pendente |
@@ -38,6 +38,7 @@ PORT=3300 PGR_DB_HOST=localhost PGR_DB_PORT=55432 npm run start:prod
 
 - Docker e Docker Compose
 - Node.js 20 ou superior (necessario para a carga de dados e para rodar sem Docker)
+- Banco PostgreSQL no ar e carregado (`./scripts/carga.sh`)
 
 ## Estrutura de infra
 

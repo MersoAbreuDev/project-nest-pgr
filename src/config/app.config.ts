@@ -1,0 +1,42 @@
+export interface DatabaseConfig {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+  poolMax: number;
+  connectionTimeoutMillis: number;
+}
+
+const DEFAULT_SERVER_PORT = 3300;
+
+function textOr(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : fallback;
+}
+
+function positiveIntOr(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value?.trim() ?? '', 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function loadServerPort(env: NodeJS.ProcessEnv = process.env): number {
+  return positiveIntOr(env.PORT, DEFAULT_SERVER_PORT);
+}
+
+export function loadDatabaseConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): DatabaseConfig {
+  return {
+    host: textOr(env.PGR_DB_HOST, 'localhost'),
+    port: positiveIntOr(env.PGR_DB_PORT, 55432),
+    database: textOr(env.PGR_DB_NAME, 'pgr_teste'),
+    user: textOr(env.PGR_DB_USER, 'pgr_dev'),
+    password: textOr(env.PGR_DB_PASSWORD, 'pgr_dev_password'),
+    poolMax: positiveIntOr(env.PGR_DB_POOL_MAX, 20),
+    connectionTimeoutMillis: positiveIntOr(
+      env.PGR_DB_CONNECTION_TIMEOUT_MS,
+      3000,
+    ),
+  };
+}
