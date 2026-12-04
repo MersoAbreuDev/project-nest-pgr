@@ -7,27 +7,14 @@ import {
   nomesDeIndices,
   planoDeExecucao,
 } from './support/app-teste';
+import {
+  CasosLegado,
+  descreverParidadeComLegado,
+  executarComBancoReal,
+} from './support/paridade-legado';
 
-interface CasoLegado {
-  caminho: string;
-  status: number;
-  corpo?: Record<string, unknown>;
-  igual_a?: string;
-}
-
-const executar = process.env.PGR_DB_INTEGRATION === '1';
-const suite = executar ? describe : describe.skip;
-const casos = legado as Record<string, CasoLegado>;
-
-function semCamposVolateis(corpo: Record<string, unknown>) {
-  const { tempo_ms: _tempo, consultas_sql: _consultas, ...resto } = corpo;
-  return resto;
-}
-
-function esperadoDe(caso: CasoLegado): Record<string, unknown> {
-  const origem = caso.igual_a ? casos[caso.igual_a] : caso;
-  return origem.corpo as Record<string, unknown>;
-}
+const suite = executarComBancoReal ? describe : describe.skip;
+const casos = legado as CasosLegado;
 
 suite('GET /api/piaps (integracao, Postgres real)', () => {
   let app: INestApplication;
@@ -40,21 +27,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     await app.close();
   });
 
-  describe('paridade com o legado', () => {
-    it.each(Object.entries(casos))(
-      'caso %s devolve o mesmo que o legado',
-      async (_nome, caso) => {
-        const res = await request(app.getHttpServer()).get(caso.caminho);
-
-        expect(res.status).toBe(caso.status);
-        if (caso.status === 200) {
-          expect(semCamposVolateis(res.body)).toEqual(esperadoDe(caso));
-        } else {
-          expect(res.body).toEqual(caso.corpo);
-        }
-      },
-    );
-  });
+  descreverParidadeComLegado(() => app, casos);
 
   describe('desempenho', () => {
     it('executa 3 consultas, contra 44 a 49 do legado', async () => {

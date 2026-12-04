@@ -1,15 +1,11 @@
+import { maiusculaComoLegado } from '../common/texto/maiuscula-como-legado';
+
 export type FiltroStatus =
   | { tipo: 'ausente' }
   | { tipo: 'valido'; status: string }
   | { tipo: 'invalido' };
 
 const FORMATO_STATUS = /^[A-Z0-9_]+$/;
-
-function maiusculaComoLegado(texto: string): string {
-  return texto.replace(/[a-zſ]/g, (caractere) =>
-    caractere === 'ſ' ? 'S' : caractere.toUpperCase(),
-  );
-}
 
 export function interpretarFiltroStatus(valor: unknown): FiltroStatus {
   if (valor === undefined || valor === null) {

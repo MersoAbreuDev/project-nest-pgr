@@ -9,7 +9,7 @@ Backend de substituicao do CR Digital (legado em `../legado/`), em NestJS (Node 
 | `GET /health` | Implementada |
 | `GET /api/escalonamentos` | Implementada |
 | `GET /api/piaps` | Implementada |
-| `GET /api/reunioes` | Pendente |
+| `GET /api/reunioes` | Implementada |
 | `GET /api/dashboard/:plantaId` | Pendente |
 | `GET /api/reunioes/:id/resumo` | Pendente |
 

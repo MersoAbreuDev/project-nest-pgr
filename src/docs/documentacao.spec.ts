@@ -7,6 +7,8 @@ import { HealthController } from '../health/health.controller';
 import { HealthService } from '../health/health.service';
 import { PiapsController } from '../piaps/piaps.controller';
 import { PiapsService } from '../piaps/piaps.service';
+import { ReunioesController } from '../reunioes/reunioes.controller';
+import { ReunioesService } from '../reunioes/reunioes.service';
 import {
   CAMINHO_DOCUMENTACAO,
   CAMINHO_DOCUMENTO_JSON,
@@ -33,11 +35,13 @@ describe('configurarDocumentacao', () => {
         HealthController,
         EscalonamentosController,
         PiapsController,
+        ReunioesController,
       ],
       providers: [
         { provide: HealthService, useValue: { check: jest.fn() } },
         { provide: EscalonamentosService, useValue: { listar: jest.fn() } },
         { provide: PiapsService, useValue: { listar: jest.fn() } },
+        { provide: ReunioesService, useValue: { listar: jest.fn() } },
       ],
     }).compile();
 
@@ -84,6 +88,7 @@ describe('configurarDocumentacao', () => {
       'Saúde',
       'Escalonamentos',
       'PIAPs',
+      'Reuniões',
     ]);
   });
 
@@ -93,7 +98,12 @@ describe('configurarDocumentacao', () => {
     );
 
     expect(Object.keys(res.body.paths)).toEqual(
-      expect.arrayContaining(['/health', '/api/escalonamentos', '/api/piaps']),
+      expect.arrayContaining([
+        '/health',
+        '/api/escalonamentos',
+        '/api/piaps',
+        '/api/reunioes',
+      ]),
     );
     for (const caminho of Object.values(res.body.paths)) {
       expect(Object.keys(caminho as object)).toEqual(['get']);
@@ -147,6 +157,55 @@ describe('configurarDocumentacao', () => {
       '405',
       '500',
     ]);
+  });
+
+  it('documenta filtros, respostas e exemplos de /api/reunioes', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const operacao = res.body.paths['/api/reunioes'].get;
+
+    expect(operacao.tags).toEqual(['Reuniões']);
+    expect(resumoDosParametros(operacao)).toEqual([
+      ['plantaId', 'query', false],
+      ['nivel', 'query', false],
+      ['turno', 'query', false],
+    ]);
+    expect(operacao.parameters[1].schema.enum).toEqual([
+      'N1',
+      'N2',
+      'N3',
+      'N4',
+      'N5',
+    ]);
+    expect(Object.keys(operacao.responses)).toEqual([
+      '200',
+      '400',
+      '405',
+      '500',
+    ]);
+  });
+
+  it('descreve os schemas de reunioes e o erro de filtro', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const schemas = res.body.components.schemas;
+
+    expect(Object.keys(schemas)).toEqual(
+      expect.arrayContaining([
+        'ListagemReunioes',
+        'ReuniaoItem',
+        'ErroFiltroReuniaoDto',
+      ]),
+    );
+    expect(schemas.ListagemReunioes.required).toEqual(
+      expect.arrayContaining(['total', 'tempo_ms', 'consultas_sql', 'itens']),
+    );
+    expect(schemas.ReuniaoItem.required).toEqual(
+      expect.arrayContaining(['planta_nome', 'total_planos_abertos']),
+    );
+    expect(schemas.ErroFiltroReuniaoDto.required).toEqual(['erro']);
   });
 
   it('descreve os schemas de PIAPs com autor anulavel e listas aninhadas', async () => {
