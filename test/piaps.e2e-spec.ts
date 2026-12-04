@@ -69,13 +69,13 @@ describe('GET /api/piaps (integracao, banco mockado)', () => {
     } = {},
   ) {
     query.mockImplementation(
-      async (_texto: string, _parametros: unknown[], nome: string) => {
+      (_texto: string, _parametros: unknown[], nome: string) => {
         const rows = {
           'piaps.listar': dados.piaps ?? [piap('1'), piap('2')],
           'piaps.escalonamentos': dados.escalonamentos ?? [],
           'piaps.comentarios': dados.comentarios ?? [],
         }[nome];
-        return { rows };
+        return Promise.resolve({ rows });
       },
     );
   }
@@ -364,11 +364,13 @@ describe('GET /api/piaps (integracao, banco mockado)', () => {
 
     it('falha em uma das consultas em lote tambem vira 500, sem resposta parcial', async () => {
       query.mockImplementation(
-        async (_texto: string, _parametros: unknown[], nome: string) => {
+        (_texto: string, _parametros: unknown[], nome: string) => {
           if (nome === 'piaps.comentarios') {
-            throw new Error('falhou');
+            return Promise.reject(new Error('falhou'));
           }
-          return { rows: nome === 'piaps.listar' ? [piap('1')] : [] };
+          return Promise.resolve({
+            rows: nome === 'piaps.listar' ? [piap('1')] : [],
+          });
         },
       );
 
