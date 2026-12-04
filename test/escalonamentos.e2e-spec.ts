@@ -196,7 +196,7 @@ describe('GET /api/escalonamentos (integracao, banco mockado)', () => {
 
   it('banco indisponivel responde mensagem especifica', async () => {
     query.mockRejectedValue(
-      Object.assign(new Error(''), { code: 'ECONNREFUSED' }),
+      Object.assign(new Error('conexao recusada'), { code: 'ECONNREFUSED' }),
     );
 
     const res = await request(app.getHttpServer())

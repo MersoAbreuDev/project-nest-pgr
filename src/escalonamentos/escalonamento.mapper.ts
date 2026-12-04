@@ -5,12 +5,8 @@ import {
   PiapResumo,
 } from './escalonamentos.types';
 
-function paraNumero(valor: string): number {
-  return Number(valor);
-}
-
 function paraNumeroOuNulo(valor: string | null): number | null {
-  return valor === null ? null : paraNumero(valor);
+  return valor === null ? null : Number(valor);
 }
 
 function montarAnterior(row: EscalonamentoRow): EscalonamentoAnterior | null {
@@ -18,7 +14,7 @@ function montarAnterior(row: EscalonamentoRow): EscalonamentoAnterior | null {
     return null;
   }
   return {
-    id: paraNumero(row.anterior_id),
+    id: Number(row.anterior_id),
     nivel_origem: row.anterior_nivel_origem,
     nivel_destino: row.anterior_nivel_destino,
   };
@@ -39,8 +35,8 @@ export function paraEscalonamentoItem(
   row: EscalonamentoRow,
 ): EscalonamentoItem {
   return {
-    id: paraNumero(row.id),
-    piap_id: paraNumero(row.piap_id),
+    id: Number(row.id),
+    piap_id: Number(row.piap_id),
     nivel_origem: row.nivel_origem,
     nivel_destino: row.nivel_destino,
     campo_escalonado_id: paraNumeroOuNulo(row.campo_escalonado_id),

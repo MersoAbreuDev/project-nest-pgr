@@ -8,6 +8,13 @@ import legado from './fixtures/escalonamentos-legado.json';
 const executar = process.env.PGR_DB_INTEGRATION === '1';
 const suite = executar ? describe : describe.skip;
 
+async function plano(app: INestApplication, sql: string): Promise<string> {
+  const resultado = await app
+    .get(DatabaseService)
+    .query<{ 'QUERY PLAN': string }>(`EXPLAIN ${sql}`);
+  return resultado.rows.map((linha) => linha['QUERY PLAN']).join('\n');
+}
+
 suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
   let app: INestApplication;
 
@@ -78,13 +85,6 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
   });
 
   describe('indices de apoio', () => {
-    async function plano(sql: string): Promise<string> {
-      const resultado = await app
-        .get(DatabaseService)
-        .query<{ 'QUERY PLAN': string }>(`EXPLAIN ${sql}`);
-      return resultado.rows.map((linha) => linha['QUERY PLAN']).join('\n');
-    }
-
     it('existem no banco', async () => {
       const resultado = await app
         .get(DatabaseService)
@@ -103,6 +103,7 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
 
     it('filtro por origem sem resultados usa o indice, e nao varre a tabela', async () => {
       const texto = await plano(
+        app,
         `SELECT id FROM escalonamento WHERE nivel_origem = 'N5' ORDER BY id LIMIT 15`,
       );
 
@@ -112,6 +113,7 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
 
     it('filtro por destino sem resultados usa o indice, e nao varre a tabela', async () => {
       const texto = await plano(
+        app,
         `SELECT id FROM escalonamento WHERE nivel_destino = 'N1' ORDER BY id LIMIT 15`,
       );
 
