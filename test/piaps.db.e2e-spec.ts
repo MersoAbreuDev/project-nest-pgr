@@ -1,37 +1,26 @@
-import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PiapsRepository } from '../src/piaps/piaps.repository';
 import legado from './fixtures/piaps-legado.json';
 import {
-  criarAppComBancoReal,
-  nomesDeIndices,
-  planoDeExecucao,
-} from './support/app-teste';
+  descreverIndicesDeApoio,
+  suiteComBancoReal,
+  usarBancoReal,
+} from './support/banco-real';
 import {
   CasosLegado,
   descreverParidadeComLegado,
-  executarComBancoReal,
 } from './support/paridade-legado';
 
-const suite = executarComBancoReal ? describe : describe.skip;
 const casos = legado as CasosLegado;
 
-suite('GET /api/piaps (integracao, Postgres real)', () => {
-  let app: INestApplication;
+suiteComBancoReal('GET /api/piaps (integracao, Postgres real)', () => {
+  const app = usarBancoReal();
 
-  beforeAll(async () => {
-    app = await criarAppComBancoReal();
-  });
-
-  afterAll(async () => {
-    await app.close();
-  });
-
-  descreverParidadeComLegado(() => app, casos);
+  descreverParidadeComLegado(app, casos);
 
   describe('desempenho', () => {
     it('executa 3 consultas, contra 44 a 49 do legado', async () => {
-      const res = await request(app.getHttpServer())
+      const res = await request(app().getHttpServer())
         .get('/api/piaps')
         .expect(200);
 
@@ -40,7 +29,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     });
 
     it('filtro sem resultado executa uma unica consulta', async () => {
-      const res = await request(app.getHttpServer())
+      const res = await request(app().getHttpServer())
         .get('/api/piaps?status=INEXISTENTE')
         .expect(200);
 
@@ -50,7 +39,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
 
   describe('ordem dos comentarios', () => {
     it('comentarios com a mesma data saem por id crescente, como o legado', async () => {
-      const repository = app.get(PiapsRepository);
+      const repository = app().get(PiapsRepository);
 
       const linhas = await repository.listarComentarios(['61'], 5);
       const empatados = linhas.filter(
@@ -61,7 +50,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     });
 
     it('limita a 5 comentarios por PIAP, mesmo pedindo varios PIAPs', async () => {
-      const repository = app.get(PiapsRepository);
+      const repository = app().get(PiapsRepository);
       const ids = Array.from({ length: 30 }, (_, i) => String(i + 1));
 
       const linhas = await repository.listarComentarios(ids, 5);
@@ -74,7 +63,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     });
 
     it('nunca devolve mais de uma linha por comentario e traz o nome do autor', async () => {
-      const repository = app.get(PiapsRepository);
+      const repository = app().get(PiapsRepository);
 
       const linhas = await repository.listarComentarios(
         ['1', '2', '3', '5'],
@@ -87,41 +76,25 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     });
   });
 
-  describe('indices de apoio', () => {
-    it('existem no banco', async () => {
-      const nomes = await nomesDeIndices(app, [
-        'piap',
-        'comentario',
-        'escalonamento',
-      ]);
-
-      expect(nomes).toEqual(
-        expect.arrayContaining([
-          'idx_escalonamento_piap_id',
-          'idx_comentario_entidade_recentes',
-          'idx_piap_status_maiusculo_id',
-        ]),
-      );
-    });
-
-    it('escalonamentos por PIAP usam o indice, e nao varrem a tabela', async () => {
-      const texto = await planoDeExecucao(
-        app,
-        `SELECT id FROM escalonamento WHERE piap_id = ANY('{1,2,3,4,5,6,7,8,9,10,11,12}'::bigint[]) ORDER BY piap_id, id`,
-      );
-
-      expect(texto).toContain('idx_escalonamento_piap_id');
-      expect(texto).not.toContain('Seq Scan');
-    });
-
-    it('comentarios de um PIAP usam o indice, e nao varrem a tabela', async () => {
-      const texto = await planoDeExecucao(
-        app,
-        `SELECT id FROM comentario WHERE entidade_tipo = 'PIAP' AND entidade_id = 1 ORDER BY criado_em DESC, id ASC LIMIT 5`,
-      );
-
-      expect(texto).toContain('idx_comentario_entidade_recentes');
-      expect(texto).not.toContain('Seq Scan');
-    });
-  });
+  descreverIndicesDeApoio(
+    app,
+    ['piap', 'comentario', 'escalonamento'],
+    [
+      'idx_escalonamento_piap_id',
+      'idx_comentario_entidade_recentes',
+      'idx_piap_status_maiusculo_id',
+    ],
+    [
+      {
+        descricao: 'escalonamentos por PIAP',
+        sql: `SELECT id FROM escalonamento WHERE piap_id = ANY('{1,2,3,4,5,6,7,8,9,10,11,12}'::bigint[]) ORDER BY piap_id, id`,
+        indice: 'idx_escalonamento_piap_id',
+      },
+      {
+        descricao: 'comentarios de um PIAP',
+        sql: `SELECT id FROM comentario WHERE entidade_tipo = 'PIAP' AND entidade_id = 1 ORDER BY criado_em DESC, id ASC LIMIT 5`,
+        indice: 'idx_comentario_entidade_recentes',
+      },
+    ],
+  );
 });

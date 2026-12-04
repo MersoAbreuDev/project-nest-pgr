@@ -2,6 +2,10 @@ import { INestApplication, Logger } from '@nestjs/common';
 import request from 'supertest';
 import { ReuniaoRow } from '../src/reunioes/reunioes.types';
 import { criarAppComBancoFalso } from './support/app-teste';
+import {
+  descreverFalhasDoBanco,
+  descreverMetodoNaoPermitido,
+} from './support/erros-padrao';
 
 function reuniao(id: string, parcial: Partial<ReuniaoRow> = {}): ReuniaoRow {
   return {
@@ -222,47 +226,7 @@ describe('GET /api/reunioes (integracao, banco mockado)', () => {
     });
   });
 
-  describe('405', () => {
-    it.each(['post', 'put', 'patch', 'delete'] as const)(
-      '%s responde 405 sem tocar no banco',
-      async (metodo) => {
-        const res = await request(app.getHttpServer())
-          [metodo]('/api/reunioes')
-          .expect(405);
+  descreverMetodoNaoPermitido(() => app, query, '/api/reunioes');
 
-        expect(res.body.erro).toBeDefined();
-        expect(query).not.toHaveBeenCalled();
-      },
-    );
-  });
-
-  describe('500', () => {
-    it('falha na consulta responde mensagem amigavel sem vazar detalhes', async () => {
-      query.mockRejectedValue(
-        new Error('relation "reuniao" does not exist at position 123'),
-      );
-
-      const res = await request(app.getHttpServer())
-        .get('/api/reunioes')
-        .expect(500);
-
-      expect(res.body.erro).toBe('Erro interno');
-      expect(JSON.stringify(res.body)).not.toContain('reuniao');
-      expect(res.body.detalhe).toBe(
-        'Não foi possível processar sua solicitação. Tente novamente em instantes.',
-      );
-    });
-
-    it('banco indisponivel responde mensagem especifica', async () => {
-      query.mockRejectedValue(
-        Object.assign(new Error('conexao recusada'), { code: 'ECONNREFUSED' }),
-      );
-
-      const res = await request(app.getHttpServer())
-        .get('/api/reunioes')
-        .expect(500);
-
-      expect(res.body.erro).toBe('Banco de dados indisponível');
-    });
-  });
+  descreverFalhasDoBanco(() => app, query, '/api/reunioes', 'reuniao');
 });

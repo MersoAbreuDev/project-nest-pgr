@@ -16,6 +16,9 @@ import {
   configurarDocumentacao,
 } from './documentacao';
 
+const NIVEIS = ['N1', 'N2', 'N3', 'N4', 'N5'];
+const RESPOSTAS_PADRAO = ['200', '400', '405', '500'];
+
 function resumoDosParametros(operacao: {
   parameters: { name: string; required: boolean; in: string }[];
 }): [string, string, boolean][] {
@@ -121,19 +124,8 @@ describe('configurarDocumentacao', () => {
       ['nivelOrigem', 'query', false],
       ['nivelDestino', 'query', false],
     ]);
-    expect(operacao.parameters[0].schema.enum).toEqual([
-      'N1',
-      'N2',
-      'N3',
-      'N4',
-      'N5',
-    ]);
-    expect(Object.keys(operacao.responses)).toEqual([
-      '200',
-      '400',
-      '405',
-      '500',
-    ]);
+    expect(operacao.parameters[0].schema.enum).toEqual(NIVEIS);
+    expect(Object.keys(operacao.responses)).toEqual(RESPOSTAS_PADRAO);
   });
 
   it('documenta filtros, respostas e exemplos de /api/piaps', async () => {
@@ -151,12 +143,7 @@ describe('configurarDocumentacao', () => {
       type: 'string',
       example: 'ABERTO',
     });
-    expect(Object.keys(operacao.responses)).toEqual([
-      '200',
-      '400',
-      '405',
-      '500',
-    ]);
+    expect(Object.keys(operacao.responses)).toEqual(RESPOSTAS_PADRAO);
   });
 
   it('documenta filtros, respostas e exemplos de /api/reunioes', async () => {
@@ -171,19 +158,8 @@ describe('configurarDocumentacao', () => {
       ['nivel', 'query', false],
       ['turno', 'query', false],
     ]);
-    expect(operacao.parameters[1].schema.enum).toEqual([
-      'N1',
-      'N2',
-      'N3',
-      'N4',
-      'N5',
-    ]);
-    expect(Object.keys(operacao.responses)).toEqual([
-      '200',
-      '400',
-      '405',
-      '500',
-    ]);
+    expect(operacao.parameters[1].schema.enum).toEqual(NIVEIS);
+    expect(Object.keys(operacao.responses)).toEqual(RESPOSTAS_PADRAO);
   });
 
   it('descreve os schemas de reunioes e o erro de filtro', async () => {

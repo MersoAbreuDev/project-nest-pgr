@@ -7,7 +7,7 @@ export type FiltroPlanta =
   | { tipo: 'fora_do_intervalo' }
   | { tipo: 'invalido'; valorRecebido: string };
 
-const SOMENTE_DIGITOS = /^[0-9]+$/;
+const SOMENTE_DIGITOS = /^\d+$/;
 
 export function interpretarFiltroPlanta(valor: unknown): FiltroPlanta {
   const texto = textoDoParametro(valor);
