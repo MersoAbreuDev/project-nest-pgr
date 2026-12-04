@@ -62,9 +62,12 @@ export class ErrorsTestController {
 
   @Get('banco-timeout')
   bancoTimeout(): never {
-    throw Object.assign(new Error('canceling statement due to statement timeout'), {
-      code: '57014',
-    });
+    throw Object.assign(
+      new Error('canceling statement due to statement timeout'),
+      {
+        code: '57014',
+      },
+    );
   }
 
   @Get('banco-parametro')

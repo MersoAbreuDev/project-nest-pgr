@@ -25,10 +25,7 @@ export interface ErroDeDominio {
 }
 
 export type ErrorBody =
-  | ErroPadrao
-  | ErroRotaNaoEncontrada
-  | ErroMetodoNaoPermitido
-  | ErroDeDominio;
+  ErroPadrao | ErroRotaNaoEncontrada | ErroMetodoNaoPermitido | ErroDeDominio;
 
 export interface MappedError {
   status: number;

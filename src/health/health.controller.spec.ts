@@ -4,7 +4,9 @@ import { HealthResult, HealthService } from './health.service';
 
 function criarController(resultado: HealthResult) {
   const check = jest.fn().mockResolvedValue(resultado);
-  const controller = new HealthController({ check } as unknown as HealthService);
+  const controller = new HealthController({
+    check,
+  } as unknown as HealthService);
   const res = { status: jest.fn() } as unknown as Response;
   return { controller, res, check };
 }

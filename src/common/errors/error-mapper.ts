@@ -1,8 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import {
-  classifyDatabaseError,
-  DatabaseErrorKind,
-} from './database-error';
+import { classifyDatabaseError, DatabaseErrorKind } from './database-error';
 import { detalheParaStatus, tituloParaStatus } from './error-messages';
 import type {
   ErroDeDominio,
