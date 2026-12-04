@@ -4,9 +4,15 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { DatabaseModule } from './database/database.module';
 import { EscalonamentosModule } from './escalonamentos/escalonamentos.module';
 import { HealthModule } from './health/health.module';
+import { ObservabilidadeModule } from './observabilidade/observabilidade.module';
 
 @Module({
-  imports: [DatabaseModule, HealthModule, EscalonamentosModule],
+  imports: [
+    ObservabilidadeModule,
+    DatabaseModule,
+    HealthModule,
+    EscalonamentosModule,
+  ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })
 export class AppModule {}

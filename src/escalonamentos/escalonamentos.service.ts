@@ -1,8 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import {
-  CONSULTAS_SQL_POR_LISTAGEM,
-  LIMITE_PADRAO_ESCALONAMENTOS,
-} from './escalonamentos.constants';
+import { consultasDaRequisicao } from '../observabilidade/contexto-requisicao';
+import { LIMITE_PADRAO_ESCALONAMENTOS } from './escalonamentos.constants';
 import { paraEscalonamentoItem } from './escalonamento.mapper';
 import { EscalonamentosRepository } from './escalonamentos.repository';
 import {
@@ -52,7 +50,7 @@ export class EscalonamentosService {
     return {
       total: itens.length,
       tempo_ms: Math.round(performance.now() - inicio),
-      consultas_sql: CONSULTAS_SQL_POR_LISTAGEM,
+      consultas_sql: consultasDaRequisicao(),
       itens,
     };
   }

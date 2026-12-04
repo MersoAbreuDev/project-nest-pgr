@@ -56,6 +56,7 @@ export class EscalonamentosRepository {
     const resultado = await this.database.query<EscalonamentoRow>(
       texto,
       parametros,
+      'escalonamentos.listar',
     );
     return resultado.rows;
   }

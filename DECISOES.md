@@ -17,6 +17,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 11. [Trade-offs e pontos em aberto](#11-trade-offs-e-pontos-em-aberto)
 12. [Rota `GET /api/escalonamentos`](#12-rota-get-apiescalonamentos)
 13. [Documentação da API (OpenAPI + Scalar)](#13-documentação-da-api-openapi--scalar)
+14. [Observabilidade: aplicação preparada](#14-observabilidade-aplicação-preparada)
 
 ---
 
@@ -60,7 +61,7 @@ A substituição ataca esses pontos de forma incremental, uma rota por vez (seç
 - **Timeout de conexão** faz a API falhar rápido (e com mensagem clara) em vez de pendurar a requisição quando o banco está fora.
 - **SQL explícito, sem ORM:** o desempenho depende de escrever as consultas certas (`JOIN`, agregação, `ANY($1)`), e um ORM esconderia exatamente o N+1 que queremos eliminar.
 - **Parametrização** fecha o risco de injeção e permite reaproveitar plano de execução.
-- O `DatabaseService` mantém um contador de consultas (`queriesExecuted`) para o `/health` e, mais importante, para **provar** a redução de consultas por requisição.
+- O `DatabaseService` mantém um contador de consultas (`queriesExecuted`) para o `/health` (contrato do legado) e, para **provar** a redução de consultas por requisição, cada requisição tem seu próprio contador (seção 14).
 - O handler `pool.on('error')` evita que uma conexão ociosa derrubada (reinício do banco) encerre o processo por exceção não tratada.
 
 **Custo:** mais SQL escrito à mão. Aceito: são cinco rotas de leitura.
@@ -156,8 +157,8 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 177 testes.
-- **Excluídos da medição:** `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
+- **Estado atual:** 100% nas quatro métricas, 248 testes.
+- **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
 ### 7.2 Integração (recomendados): HTTP real, banco mockado
@@ -199,7 +200,7 @@ Além da suíte automatizada, o comportamento é conferido **contra o legado em 
 | `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | Agregações (`COUNT … FILTER`, `GROUP BY`) em poucas consultas |
 | `GET /api/reunioes/:id/resumo` | N+1 e dependências cruzadas | Consultas em lote + montagem em memória |
 
-**Transversal:** índices nas colunas de filtro/junção, versionados em `sql/indices.sql` (confirmados com `EXPLAIN ANALYZE` antes e depois; para `/api/escalonamentos` há a medição na seção 12.2), e medição de consultas por requisição via `queriesExecuted` para comprovar a melhora (de 20–96 consultas para um número pequeno e constante).
+**Transversal:** índices nas colunas de filtro/junção, versionados em `sql/indices.sql` (confirmados com `EXPLAIN ANALYZE` antes e depois; para `/api/escalonamentos` há a medição na seção 12.2), e medição de consultas por requisição (contador por requisição, seção 14) para comprovar a melhora (de 20–96 consultas para um número pequeno e constante).
 
 ## 11. Trade-offs e pontos em aberto
 
@@ -284,7 +285,7 @@ Os casos comuns já eram rápidos; o ganho está nos raros, que sem índice cres
 
 ### 12.4 Campos `tempo_ms` e `consultas_sql`
 
-Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real medido no serviço. `consultas_sql` é `1`, a quantidade de consultas que a listagem executa; o valor é uma constante nomeada (`CONSULTAS_SQL_POR_LISTAGEM`) porque o contador do `DatabaseService` é global ao processo e ficaria incorreto sob requisições concorrentes.
+Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real medido no serviço. `consultas_sql` é o número de consultas que **aquela requisição** executou de fato (hoje, `1`). Antes era uma constante, porque o contador do `DatabaseService` é global ao processo e ficaria errado sob requisições concorrentes. Com o contexto por requisição (seção 14), o valor passou a ser medido, e um teste dispara 8 requisições em paralelo para garantir que cada uma conta só as próprias consultas.
 
 ### 12.5 Organização e tipagem
 
@@ -303,7 +304,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 177 testes no projeto, 100% de cobertura.
+- **Unitários:** 248 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -338,3 +339,56 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 - **`/docs` e `/docs-json` são rotas a mais** em relação ao legado, mas não alteram o contrato das demais: rota inexistente continua `404`, e método diferente de `GET` continua `405` (inclusive em `/docs`). Há testes para isso.
 - **Os DTOs duplicam, em parte, os tipos internos.** A linha crua do banco (`EscalonamentoRow`) continua separada do que o cliente recebe (`EscalonamentoItem`), de propósito: o banco pode mudar sem mudar o contrato.
 - **Sempre habilitada.** Para este desafio ela faz parte da entrega. Em produção com dados sensíveis, valeria protegê-la ou desligá-la por variável de ambiente.
+
+## 14. Observabilidade: aplicação preparada
+
+**Escopo desta etapa.** A aplicação já emite o que é necessário para observabilidade, de forma neutra em relação a fornecedor. **Ainda não estão incluídos** o SDK/exportador, o coletor e a stack de visualização (Grafana, Prometheus, Loki e Tempo): isso vem na etapa de implantação. Sem o SDK, as chamadas de métrica e rastreamento não fazem nada e não custam desempenho.
+
+### 14.1 Por que OpenTelemetry (API) e não uma ferramenta específica
+
+- Instrumentar com a **API do OpenTelemetry** separa *o que* medimos de *para onde* enviamos. O mesmo código alimenta a stack aberta (Grafana) ou o Datadog, trocando apenas a configuração do exportador.
+- A dependência é só `@opentelemetry/api` (pequena e estável). O SDK e os exportadores entram depois, no *bootstrap*, sem tocar nas rotas.
+- **Custo:** a API foi fixada em `~1.9`, porque os pacotes do SDK usados nos testes ainda exigem versão anterior à 1.10. Quando o ecossistema alinhar, a atualização é uma linha.
+
+### 14.2 O que a aplicação emite
+
+| Sinal | Nome | Para que serve |
+|---|---|---|
+| Log (JSON) | `requisicao concluida` | Uma linha por requisição: `metodo`, `rota`, `caminho`, `status`, `duracao_ms`, `consultas_sql`, `tempo_banco_ms`, `request_id` |
+| Métrica | `pgr.http.request.duration` (ms) | Latência por método, rota e status (p50/p95/p99, taxa de erro) |
+| Métrica | `pgr.http.request.db_queries` | Consultas SQL por requisição, por rota: detecta o N+1 voltando |
+| Métrica | `pgr.db.query.duration` (ms) | Latência por consulta, identificada pelo nome (`escalonamentos.listar`) |
+| Métrica | `pgr.db.query.errors` | Consultas que falharam |
+| Métrica | `pgr.db.pool.connections` | Conexões do pool por estado (`total`, `idle`, `waiting`): `waiting > 0` indica pool saturado |
+| Span | `db <nome>` | Um span por consulta, com o texto SQL parametrizado, ligado ao `trace_id` do log |
+
+### 14.3 Decisões
+
+- **Request ID em toda requisição.** Vem do cabeçalho `x-request-id` (se for válido: letras, números, `.`, `_`, `-`, até 128 caracteres) ou é gerado (UUID), e volta na resposta. Valor malformado é descartado: evita injeção de quebra de linha no log. Vale também para `404` e `405`.
+- **Contexto por requisição (`AsyncLocalStorage`).** Guarda o `request_id` e conta as consultas e o tempo de banco **daquela** requisição, sem passar parâmetros por todas as camadas. É isso que permite o log correlacionado e o `consultas_sql` correto sob concorrência. **Custo:** pequeno, e é o mecanismo padrão do Node para esse fim.
+- **Log estruturado em JSON (`pino`)** na saída padrão, com `level` textual, hora ISO, `service`, `request_id` e, havendo rastreamento ativo, `trace_id` e `span_id`. A saída padrão é o que o Docker e o Promtail/Loki coletam. O nível é controlado por `LOG_LEVEL` (padrão `info`). Os logs do próprio Nest também saem em JSON.
+- **Rótulos de baixa cardinalidade.** As métricas usam o **padrão da rota** (`/api/escalonamentos`), nunca a URL real, e o nome da consulta, nunca o SQL com valores. Rotas inexistentes viram `desconhecida`: sem isso, qualquer varredura de URLs criaria uma série de métrica nova por caminho.
+- **Sem dados sensíveis.** O log de acesso grava o caminho, **sem** *query string*. O texto SQL do span é o parametrizado (`$1`, `$2`), sem os valores. Um teste garante que um valor de filtro não aparece no log nem no span.
+- **Sondas de saúde ficam em `debug`.** O `HEALTHCHECK` do Docker chama `/health` a cada poucos segundos e encheria o log; a sonda bem-sucedida só aparece com `LOG_LEVEL=debug`, mas a **métrica continua registrada**. Falha de `/health` aparece normalmente.
+- **`/health` e legado.** O contador global `queriesExecuted` continua existindo, porque o `/health` o devolve (contrato do legado). O contador por requisição é independente.
+
+### 14.4 Padrão para toda rota nova
+
+1. Toda consulta passa o **nome** como terceiro argumento: `database.query(sql, params, 'piaps.listar')`. Sem isso, cai em `sql` e perde-se a granularidade.
+2. O nome segue `<recurso>.<operacao>`, curto e fixo.
+3. Uma rota **não** loga a si mesma: o log de acesso e as métricas HTTP já vêm do *middleware*.
+4. Se a resposta tiver `consultas_sql`, ela vem de `consultasDaRequisicao()`, nunca de constante.
+5. Mensagens de log novas usam `Logger` do Nest com o contexto da classe; nada de `console.log`.
+6. Não registrar valores de entrada do usuário nem dados de negócio no log.
+
+### 14.5 Como foi testado
+
+- **Unitários:** contexto (inclusive isolamento entre requisições concorrentes), validação do request id, logger (formato, níveis, contexto, `Error`, correlação com `trace_id`), telemetria (span, atributos, erro, métricas) e *middleware*.
+- **Integração:** o `AppModule` real com o `pg` simulado e um SDK do OpenTelemetry **em memória**, verificando de ponta a ponta: cabeçalho `x-request-id`, log de acesso, span de banco, métricas HTTP e do pool, 8 requisições em paralelo e ausência de valores sensíveis. Esse teste encontrou, por exemplo, que o Express devolvia o curinga do próprio *middleware* como rota das páginas inexistentes, o que poluiria as métricas.
+
+### 14.6 O que falta (etapa de implantação)
+
+- *Bootstrap* do SDK (traces e métricas via OTLP) ligado por variáveis `OTEL_*`, desligado por padrão.
+- Coletor, Prometheus, Loki, Tempo e Grafana no `docker compose` da VPS, com *dashboards* e alertas básicos (latência p95, taxa de erro, `consultas por requisição`, pool saturado).
+- Endpoint de *readiness* separado do `/health` (o `/health` atual, por contrato do legado, já consulta o banco).
+

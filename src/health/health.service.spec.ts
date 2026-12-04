@@ -13,7 +13,7 @@ describe('HealthService', () => {
 
     const result = await service.check();
 
-    expect(query).toHaveBeenCalledWith('SELECT 1 AS ok');
+    expect(query).toHaveBeenCalledWith('SELECT 1 AS ok', [], 'health.ping');
     expect(result).toEqual({
       status: 'ok',
       servico: 'cr-digital-legado',
