@@ -1,10 +1,7 @@
 import { INestApplication, Logger } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { DatabaseService } from '../src/database/database.service';
-import { registrarConsulta } from '../src/observabilidade/contexto-requisicao';
 import { EscalonamentoRow } from '../src/escalonamentos/escalonamentos.types';
+import { criarAppComBancoFalso } from './support/app-teste';
 
 function linha(parcial: Partial<EscalonamentoRow> = {}): EscalonamentoRow {
   return {
@@ -33,21 +30,7 @@ describe('GET /api/escalonamentos (integracao, banco mockado)', () => {
   beforeAll(async () => {
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(DatabaseService)
-      .useValue({
-        query: (...argumentos: unknown[]) => {
-          registrarConsulta(0);
-          return query(...argumentos);
-        },
-        queriesExecuted: 0,
-      })
-      .compile();
-
-    app = moduleRef.createNestApplication();
-    await app.init();
+    app = await criarAppComBancoFalso(query);
   });
 
   beforeEach(() => {

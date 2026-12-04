@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { DatabaseService } from '../src/database/database.service';
 import { PiapsRepository } from '../src/piaps/piaps.repository';
 import legado from './fixtures/piaps-legado.json';
+import {
+  criarAppComBancoReal,
+  nomesDeIndices,
+  planoDeExecucao,
+} from './support/app-teste';
 
 interface CasoLegado {
   caminho: string;
@@ -27,23 +29,11 @@ function esperadoDe(caso: CasoLegado): Record<string, unknown> {
   return origem.corpo as Record<string, unknown>;
 }
 
-async function plano(app: INestApplication, sql: string): Promise<string> {
-  const resultado = await app
-    .get(DatabaseService)
-    .query<{ 'QUERY PLAN': string }>(`EXPLAIN ${sql}`);
-  return resultado.rows.map((linha) => linha['QUERY PLAN']).join('\n');
-}
-
 suite('GET /api/piaps (integracao, Postgres real)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    await app.init();
+    app = await criarAppComBancoReal();
   });
 
   afterAll(async () => {
@@ -126,12 +116,11 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
 
   describe('indices de apoio', () => {
     it('existem no banco', async () => {
-      const resultado = await app
-        .get(DatabaseService)
-        .query<{ indexname: string }>(
-          `SELECT indexname FROM pg_indexes WHERE tablename IN ('piap', 'comentario', 'escalonamento')`,
-        );
-      const nomes = resultado.rows.map((linha) => linha.indexname);
+      const nomes = await nomesDeIndices(app, [
+        'piap',
+        'comentario',
+        'escalonamento',
+      ]);
 
       expect(nomes).toEqual(
         expect.arrayContaining([
@@ -143,7 +132,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     });
 
     it('escalonamentos por PIAP usam o indice, e nao varrem a tabela', async () => {
-      const texto = await plano(
+      const texto = await planoDeExecucao(
         app,
         `SELECT id FROM escalonamento WHERE piap_id = ANY('{1,2,3,4,5,6,7,8,9,10,11,12}'::bigint[]) ORDER BY piap_id, id`,
       );
@@ -153,7 +142,7 @@ suite('GET /api/piaps (integracao, Postgres real)', () => {
     });
 
     it('comentarios de um PIAP usam o indice, e nao varrem a tabela', async () => {
-      const texto = await plano(
+      const texto = await planoDeExecucao(
         app,
         `SELECT id FROM comentario WHERE entidade_tipo = 'PIAP' AND entidade_id = 1 ORDER BY criado_em DESC, id ASC LIMIT 5`,
       );

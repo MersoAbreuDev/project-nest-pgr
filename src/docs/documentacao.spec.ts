@@ -14,6 +14,16 @@ import {
   configurarDocumentacao,
 } from './documentacao';
 
+function resumoDosParametros(operacao: {
+  parameters: { name: string; required: boolean; in: string }[];
+}): [string, string, boolean][] {
+  return operacao.parameters.map((parametro) => [
+    parametro.name,
+    parametro.in,
+    parametro.required,
+  ]);
+}
+
 describe('configurarDocumentacao', () => {
   let app: INestApplication;
 
@@ -97,15 +107,7 @@ describe('configurarDocumentacao', () => {
     const operacao = res.body.paths['/api/escalonamentos'].get;
 
     expect(operacao.tags).toEqual(['Escalonamentos']);
-    expect(
-      operacao.parameters.map(
-        (parametro: { name: string; required: boolean; in: string }) => [
-          parametro.name,
-          parametro.in,
-          parametro.required,
-        ],
-      ),
-    ).toEqual([
+    expect(resumoDosParametros(operacao)).toEqual([
       ['nivelOrigem', 'query', false],
       ['nivelDestino', 'query', false],
     ]);
@@ -131,15 +133,7 @@ describe('configurarDocumentacao', () => {
     const operacao = res.body.paths['/api/piaps'].get;
 
     expect(operacao.tags).toEqual(['PIAPs']);
-    expect(
-      operacao.parameters.map(
-        (parametro: { name: string; required: boolean; in: string }) => [
-          parametro.name,
-          parametro.in,
-          parametro.required,
-        ],
-      ),
-    ).toEqual([
+    expect(resumoDosParametros(operacao)).toEqual([
       ['status', 'query', false],
       ['top3', 'query', false],
     ]);
