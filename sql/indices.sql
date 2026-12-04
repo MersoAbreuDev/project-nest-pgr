@@ -3,6 +3,11 @@ CREATE INDEX IF NOT EXISTS idx_escalonamento_destino_id ON escalonamento (nivel_
 CREATE INDEX IF NOT EXISTS idx_escalonamento_piap_id ON escalonamento (piap_id, id);
 CREATE INDEX IF NOT EXISTS idx_comentario_entidade_recentes ON comentario (entidade_tipo, entidade_id, criado_em DESC, id);
 CREATE INDEX IF NOT EXISTS idx_piap_status_maiusculo_id ON piap (UPPER(status), id);
+CREATE INDEX IF NOT EXISTS idx_reuniao_planta_nivel_id ON reuniao (planta_id, nivel, id);
+CREATE INDEX IF NOT EXISTS idx_piap_reuniao_id ON piap (reuniao_id);
+CREATE INDEX IF NOT EXISTS idx_plano_acao_reuniao_id ON plano_acao (reuniao_id) INCLUDE (concluido, status);
 ANALYZE escalonamento;
 ANALYZE comentario;
 ANALYZE piap;
+ANALYZE reuniao;
+ANALYZE plano_acao;

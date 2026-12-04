@@ -1,28 +1,16 @@
-import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import legado from './fixtures/escalonamentos-legado.json';
 import {
-  criarAppComBancoReal,
-  nomesDeIndices,
-  planoDeExecucao,
-} from './support/app-teste';
+  descreverIndicesDeApoio,
+  suiteComBancoReal,
+  usarBancoReal,
+} from './support/banco-real';
 
-const executar = process.env.PGR_DB_INTEGRATION === '1';
-const suite = executar ? describe : describe.skip;
-
-suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
-  let app: INestApplication;
-
-  beforeAll(async () => {
-    app = await criarAppComBancoReal();
-  });
-
-  afterAll(async () => {
-    await app.close();
-  });
+suiteComBancoReal('GET /api/escalonamentos (integracao, Postgres real)', () => {
+  const app = usarBancoReal();
 
   it('devolve exatamente os mesmos itens que o legado', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(app().getHttpServer())
       .get('/api/escalonamentos')
       .expect(200);
 
@@ -31,7 +19,7 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
   });
 
   it('resolve tudo em uma unica consulta', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(app().getHttpServer())
       .get('/api/escalonamentos')
       .expect(200);
 
@@ -39,7 +27,7 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
   });
 
   it('filtra por origem e destino', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(app().getHttpServer())
       .get('/api/escalonamentos?nivelOrigem=n3&nivelDestino=N4')
       .expect(200);
 
@@ -51,7 +39,7 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
   });
 
   it('preserva a cadeia de escalonamento anterior', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(app().getHttpServer())
       .get('/api/escalonamentos')
       .expect(200);
 
@@ -67,43 +55,28 @@ suite('GET /api/escalonamentos (integracao, Postgres real)', () => {
   });
 
   it('400 para nivel invalido', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(app().getHttpServer())
       .get('/api/escalonamentos?nivelOrigem=N9')
       .expect(400);
 
     expect(res.body).toEqual({ erro: 'nivelOrigem inválido' });
   });
 
-  describe('indices de apoio', () => {
-    it('existem no banco', async () => {
-      const nomes = await nomesDeIndices(app, ['escalonamento']);
-
-      expect(nomes).toEqual(
-        expect.arrayContaining([
-          'idx_escalonamento_origem_destino_id',
-          'idx_escalonamento_destino_id',
-        ]),
-      );
-    });
-
-    it('filtro por origem sem resultados usa o indice, e nao varre a tabela', async () => {
-      const texto = await planoDeExecucao(
-        app,
-        `SELECT id FROM escalonamento WHERE nivel_origem = 'N5' ORDER BY id LIMIT 15`,
-      );
-
-      expect(texto).toContain('idx_escalonamento_origem_destino_id');
-      expect(texto).not.toContain('Seq Scan');
-    });
-
-    it('filtro por destino sem resultados usa o indice, e nao varre a tabela', async () => {
-      const texto = await planoDeExecucao(
-        app,
-        `SELECT id FROM escalonamento WHERE nivel_destino = 'N1' ORDER BY id LIMIT 15`,
-      );
-
-      expect(texto).toContain('idx_escalonamento_destino_id');
-      expect(texto).not.toContain('Seq Scan');
-    });
-  });
+  descreverIndicesDeApoio(
+    app,
+    ['escalonamento'],
+    ['idx_escalonamento_origem_destino_id', 'idx_escalonamento_destino_id'],
+    [
+      {
+        descricao: 'filtro por origem sem resultados',
+        sql: `SELECT id FROM escalonamento WHERE nivel_origem = 'N5' ORDER BY id LIMIT 15`,
+        indice: 'idx_escalonamento_origem_destino_id',
+      },
+      {
+        descricao: 'filtro por destino sem resultados',
+        sql: `SELECT id FROM escalonamento WHERE nivel_destino = 'N1' ORDER BY id LIMIT 15`,
+        indice: 'idx_escalonamento_destino_id',
+      },
+    ],
+  );
 });
