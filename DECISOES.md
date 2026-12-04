@@ -184,9 +184,6 @@ Além da suíte automatizada, o comportamento é conferido **contra o legado em 
 
 ## 9. Convenções do projeto
 
-- **Sem comentários no código.** Nomes de funções e testes descrevem o comportamento; quando algo precisa de explicação, ela vive aqui, neste documento.
-- **Commits sem assinatura e sem `Co-authored-by`.**
-- **Uma rota por vez**, cada uma em sua *branch* e PR (`feature/...`), com testes junto.
 - **Português nas mensagens ao cliente**, igual ao legado.
 - **Formatação padronizada com Prettier** (`.prettierrc`: aspas simples e vírgula final). `npm run format` aplica o estilo em `src` e `test`.
 
