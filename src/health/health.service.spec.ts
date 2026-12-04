@@ -51,7 +51,9 @@ describe('HealthService', () => {
   });
 
   it('usa o nome do erro quando nao ha mensagem nem codigo', async () => {
-    const service = criarService(jest.fn().mockRejectedValue(new TypeError('')));
+    const service = criarService(
+      jest.fn().mockRejectedValue(new TypeError('')),
+    );
 
     await expect(service.check()).resolves.toMatchObject({
       status: 'erro',
