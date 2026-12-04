@@ -6,7 +6,7 @@ import { NOME_SERVICO } from './telemetria';
 
 type NivelPino = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
-const TRECHO_DE_STACK = /\n\s+at /;
+const TRECHO_DE_STACK = '\n    at ';
 
 export function camposDeCorrelacao(): Record<string, string> {
   const campos: Record<string, string> = {};
@@ -43,8 +43,8 @@ function interpretarParametros(parametros: unknown[]): {
     (parametro): parametro is string => typeof parametro === 'string',
   );
   return {
-    stack: textos.find((texto) => TRECHO_DE_STACK.test(texto)),
-    contexto: textos.filter((texto) => !TRECHO_DE_STACK.test(texto)).at(-1),
+    stack: textos.find((texto) => texto.includes(TRECHO_DE_STACK)),
+    contexto: textos.findLast((texto) => !texto.includes(TRECHO_DE_STACK)),
   };
 }
 

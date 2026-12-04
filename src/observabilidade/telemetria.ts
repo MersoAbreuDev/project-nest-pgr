@@ -69,7 +69,7 @@ export class Telemetria {
     });
   }
 
-  async medirConsulta<T>(
+  medirConsulta<T>(
     nome: string,
     texto: string,
     executar: () => Promise<T>,
@@ -90,11 +90,13 @@ export class Telemetria {
         const inicio = performance.now();
         try {
           return await executar();
-        } catch (erro) {
-          span.recordException(erro instanceof Error ? erro : String(erro));
+        } catch (error_) {
+          span.recordException(
+            error_ instanceof Error ? error_ : String(error_),
+          );
           span.setStatus({ code: SpanStatusCode.ERROR });
           this.errosConsulta.add(1, atributos);
-          throw erro;
+          throw error_;
         } finally {
           const duracao = performance.now() - inicio;
           this.duracaoConsulta.record(duracao, atributos);

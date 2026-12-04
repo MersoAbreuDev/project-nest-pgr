@@ -160,7 +160,7 @@ describe('Observabilidade (integracao)', () => {
     );
 
     expect(respostas.map((res) => res.body.consultas_sql)).toEqual(
-      Array(8).fill(1),
+      new Array(8).fill(1),
     );
   });
 
@@ -173,8 +173,7 @@ describe('Observabilidade (integracao)', () => {
 
     const span = otel
       .spans()
-      .filter((s) => s.name === 'db escalonamentos.listar')
-      .at(-1);
+      .findLast((s) => s.name === 'db escalonamentos.listar');
     expect(span).toBeDefined();
     expect(span?.kind).toBe(SpanKind.CLIENT);
     expect(span?.attributes['db.query.text']).toEqual(
