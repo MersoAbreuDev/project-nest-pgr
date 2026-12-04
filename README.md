@@ -7,11 +7,18 @@ Backend de substituicao do CR Digital (legado em `../legado/`), em NestJS (Node 
 | Rota | Status |
 |---|---|
 | `GET /health` | Implementada |
-| `GET /api/escalonamentos` | Pendente |
+| `GET /api/escalonamentos` | Implementada |
 | `GET /api/piaps` | Pendente |
 | `GET /api/reunioes` | Pendente |
 | `GET /api/dashboard/:plantaId` | Pendente |
 | `GET /api/reunioes/:id/resumo` | Pendente |
+
+## Documentacao da API (OpenAPI + Scalar)
+
+Com a aplicacao no ar, a documentacao interativa fica em:
+
+- `http://localhost:3300/docs`: documentacao em Scalar, com exemplos, trechos de codigo e botao para executar as requisicoes (a pagina carrega o Scalar de um CDN, entao precisa de internet)
+- `http://localhost:3300/docs-json`: documento OpenAPI (importavel no Insomnia ou Postman)
 
 ## Variaveis de ambiente
 
@@ -46,9 +53,11 @@ PORT=3300 PGR_DB_HOST=localhost PGR_DB_PORT=55432 npm run start:prod
 |---|---|
 | `docker-compose.yml` | Servico `pgr-postgres` (mesmo modelo fornecido no desafio) e servico `pgr-api` |
 | `Dockerfile` | Build em dois estagios (compila com todas as dependencias, imagem final so com as de producao) |
-| `scripts/carga.sh` | Gera os dados sinteticos, sobe o banco, aplica o esquema e carrega os CSVs |
+| `scripts/carga.sh` | Gera os dados sinteticos, sobe o banco, aplica o esquema, carrega os CSVs e cria os indices |
+| `scripts/aplicar-indices.sh` | Cria os indices em um banco ja carregado (pode rodar varias vezes) |
 | `scripts/gerar-dados.js` | Gerador deterministico dos CSVs (semente `20261130`) |
 | `sql/schema.sql` | Esquema das tabelas |
+| `sql/indices.sql` | Indices de apoio as consultas (versionados e idempotentes) |
 
 Os CSVs em `sql/dados/` sao gerados pela carga e nao sao versionados.
 
@@ -124,6 +133,7 @@ Banco fora (`500`):
 npm test            # unitarios
 npm run test:cov    # unitarios com cobertura (falha se ficar abaixo de 90%)
 npm run test:e2e    # integracao HTTP (banco mockado, nao precisa de Docker)
+npm run test:e2e:db # integracao contra o Postgres real (exige o banco no ar e carregado)
 ```
 
 As decisoes tecnicas (tratamento de erros, estrategia de testes, desempenho) estao em [DECISOES.md](./DECISOES.md).

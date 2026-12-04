@@ -1,0 +1,3 @@
+export const LIMITE_PADRAO_ESCALONAMENTOS = 15;
+
+export const CONSULTAS_SQL_POR_LISTAGEM = 1;

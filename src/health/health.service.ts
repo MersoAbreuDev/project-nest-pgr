@@ -1,22 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { HealthErro, HealthOk } from './health.dto';
 
 const SERVICO = 'cr-digital-legado';
-
-export interface HealthOk {
-  status: 'ok';
-  servico: string;
-  banco: 'postgres';
-  ultimaRequisicaoEm: string;
-  consultasAcumuladas: number;
-}
-
-export interface HealthErro {
-  status: 'erro';
-  servico: string;
-  banco: 'offline';
-  detalhe: string;
-}
 
 export type HealthResult = HealthOk | HealthErro;
 

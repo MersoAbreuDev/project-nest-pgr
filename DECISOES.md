@@ -15,6 +15,8 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 9. [Convenções do projeto](#9-convenções-do-projeto)
 10. [Plano de otimização das próximas rotas](#10-plano-de-otimização-das-próximas-rotas)
 11. [Trade-offs e pontos em aberto](#11-trade-offs-e-pontos-em-aberto)
+12. [Rota `GET /api/escalonamentos`](#12-rota-get-apiescalonamentos)
+13. [Documentação da API (OpenAPI + Scalar)](#13-documentação-da-api-openapi--scalar)
 
 ---
 
@@ -154,7 +156,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 112 testes.
+- **Estado atual:** 100% nas quatro métricas, 177 testes.
 - **Excluídos da medição:** `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -165,11 +167,12 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 - Um *controller* usado somente nos testes (`test/support/errors-test.controller.ts`) lança cada tipo de erro, para provar o comportamento fim a fim: 404, 405 em todos os métodos, erros de domínio, validação em lista, 403, erro com status HTTP arbitrário, erro inesperado, valor lançado que não é `Error`, e os três tipos de erro de banco.
 - Verificam-se também as garantias de segurança: o corpo **não** contém a mensagem interna e o log do servidor **contém** a causa real.
 
-### 7.3 Por que o banco é mockado nesta fase
+### 7.3 Dois tipos de teste de integração
 
-O que está sob teste agora é o **contrato HTTP e o tratamento de erros**, que não dependem de dados. Testes contra Postgres real entram junto com as rotas de dados (seção 10), onde o que se valida é a **consulta SQL** e a correção dos números. Misturar os dois tipos agora tornaria a suíte lenta e frágil sem validar nada a mais.
+- **Banco mockado** (`npm run test:e2e`): valida contrato HTTP, filtros, validação e tratamento de erros. Rápido, determinístico, roda em qualquer máquina e no CI sem Docker.
+- **Postgres real** (`npm run test:e2e:db`): valida o que o mock não consegue, que é a **consulta SQL** e a correção dos dados. Só roda com `PGR_DB_INTEGRATION=1` (o script já define) e com o banco carregado; sem isso a suíte é ignorada, para não quebrar quem não tem o banco no ar.
 
-Além da suíte automatizada, o comportamento foi conferido **contra o legado em execução** (seção 5).
+Além da suíte automatizada, o comportamento é conferido **contra o legado em execução**: o legado sobe em outra porta (`PORT=3310`), a nova API em `3311`, e as mesmas requisições são comparadas (seção 12.5).
 
 ## 8. Configuração e infraestrutura
 
@@ -184,18 +187,19 @@ Além da suíte automatizada, o comportamento foi conferido **contra o legado em
 - **Commits sem assinatura e sem `Co-authored-by`.**
 - **Uma rota por vez**, cada uma em sua *branch* e PR (`feature/...`), com testes junto.
 - **Português nas mensagens ao cliente**, igual ao legado.
+- **Formatação padronizada com Prettier** (`.prettierrc`: aspas simples e vírgula final). `npm run format` aplica o estilo em `src` e `test`.
 
 ## 10. Plano de otimização das próximas rotas
 
 | Rota | Problema no legado | Abordagem |
 |---|---|---|
-| `GET /api/escalonamentos` | N+1 | Uma consulta com `JOIN` (ou duas, com `ANY($1)` para os filhos) |
+| `GET /api/escalonamentos` | N+1 | **Implementada** (seção 12): uma consulta com `LEFT JOIN` |
 | `GET /api/piaps` | N+1 | Idem; filtros e ordenação no SQL, não em memória |
 | `GET /api/reunioes` | N+1 | Idem; paginação/filtro no banco |
 | `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | Agregações (`COUNT … FILTER`, `GROUP BY`) em poucas consultas |
 | `GET /api/reunioes/:id/resumo` | N+1 e dependências cruzadas | Consultas em lote + montagem em memória |
 
-**Transversal:** índices nas colunas de filtro/junção (confirmados com `EXPLAIN ANALYZE` antes e depois), e medição de consultas por requisição via `queriesExecuted` para comprovar a melhora (de 20–96 consultas para um número pequeno e constante).
+**Transversal:** índices nas colunas de filtro/junção, versionados em `sql/indices.sql` (confirmados com `EXPLAIN ANALYZE` antes e depois; para `/api/escalonamentos` há a medição na seção 12.2), e medição de consultas por requisição via `queriesExecuted` para comprovar a melhora (de 20–96 consultas para um número pequeno e constante).
 
 ## 11. Trade-offs e pontos em aberto
 
@@ -203,6 +207,122 @@ Além da suíte automatizada, o comportamento foi conferido **contra o legado em
 |---|---|
 | Banco fora do ar responde `500` em vez de `503` | Mantido por paridade com o legado; trocar é uma linha em `error-mapper.ts` caso o contrato possa mudar |
 | Sem cache | Reavaliar após medir as rotas otimizadas (seção 4) |
-| Testes de integração com Postgres real | Entram junto com as rotas de dados |
+| Testes de integração com Postgres real | Já existem para `/api/escalonamentos` (`test:e2e:db`); ainda não rodam no CI, pois exigem o banco carregado |
 | Sem autenticação | O legado não tem; fora do escopo do desafio |
 | Sem *rate limiting* e *logs* estruturados (JSON) | Não exigidos; seriam o próximo passo para produção |
+
+## 12. Rota `GET /api/escalonamentos`
+
+Lista a trilha de subida hierárquica N1 → N5: cada item traz o escalonamento, o escalonamento anterior da cadeia (`campo_escalonado_id`) e o resumo do PIAP associado.
+
+### 12.1 Contrato mantido
+
+- Query opcional `nivelOrigem` e `nivelDestino`: o valor é aparado e convertido para maiúsculas (`" n3 "` vale `N3`); em branco, o filtro é ignorado; fora de `N1` a `N5` responde `400` com `{"erro":"nivelOrigem inválido"}` (ou `nivelDestino`). A origem é validada antes do destino.
+- Parâmetro repetido (`?nivelOrigem=N1&nivelOrigem=N2`) responde `400`, igual ao .NET, que junta os valores com vírgula.
+- Ordenação por `id` crescente e limite fixo de 15 itens, como no legado (sem paginação, para manter o contrato).
+- `escalonamento_anterior` e `piap_resumo` vêm `null` quando não há encadeamento ou o PIAP não existe.
+- `criado_em` no formato `YYYY-MM-DD HH:MM:SS`, formatado no SQL (`to_char`), pois o driver devolveria `Date` e mudaria a serialização.
+- `motivo`, `nivel_origem` e `nivel_destino` nulos viram texto vazio (`COALESCE`), como no legado.
+
+### 12.2 Desempenho: de 20 consultas para 1
+
+O legado fazia, por item: uma consulta do PIAP, uma da planta, uma do escalonamento anterior e até três para "rastrear a profundidade" da cadeia, tudo com SQL concatenado: **20 consultas** para 15 itens.
+
+Agora é **uma consulta** com dois `LEFT JOIN` (escalonamento anterior e PIAP), parametrizada (`$1`, `$2`, …). Medido no banco carregado (13.223 escalonamentos, 8.000 PIAPs):
+
+| | Legado | Novo |
+|---|---|---|
+| Consultas SQL por requisição | 20 | 1 |
+| Tempo (requisição a quente) | 65 a 72 ms | cerca de 1 ms |
+| Plano de execução | várias leituras por chave | índice da chave primária + `Memoize` no `JOIN` |
+
+#### Índices
+
+Para os filtros comuns, a chave primária basta: `ORDER BY id LIMIT 15` percorre a PK e para nos primeiros 15 registros que passam no filtro. O problema aparece quando o filtro **quase não casa com nada** (ex.: `nivelOrigem=N1&nivelDestino=N5`, que não existe nos dados): sem um índice adequado, o Postgres lê a tabela inteira para descobrir que não há resultado.
+
+Foram criados dois índices em `sql/indices.sql`:
+
+| Índice | Atende |
+|---|---|
+| `idx_escalonamento_origem_destino_id` em `(nivel_origem, nivel_destino, id)` | filtro por origem e destino juntos, e só por origem |
+| `idx_escalonamento_destino_id` em `(nivel_destino, id)` | filtro só por destino |
+
+Medido em uma tabela temporária com **3 milhões de linhas** (mesma forma dos dados, descartada ao fim da sessão), em milissegundos:
+
+| Filtro | Sem índice | Com índice |
+|---|---|---|
+| origem=N1 e destino=N5 (vazio) | 153 | 0,02 |
+| origem=N5 (não existe) | 104 | 0,02 |
+| destino=N1 (não existe) | 110 | 0,02 |
+| origem=N3 e destino=N4 (comum) | 0,05 | 0,03 |
+| origem=N3 (comum) | 1,9 | 0,02 |
+| destino=N5 (comum) | 0,05 | 0,02 |
+
+Os casos comuns já eram rápidos; o ganho está nos raros, que sem índice crescem de forma linear com o tamanho da tabela.
+
+- **Onde são aplicados:** `scripts/carga.sh` (criar o índice depois do `COPY` é o mais rápido) e `scripts/aplicar-indices.sh`, para um banco já carregado. O script usa `IF NOT EXISTS`, então pode rodar várias vezes.
+- **Teste:** a suíte com Postgres real (`npm run test:e2e:db`) confirma que os índices existem e que os filtros sem resultado usam o índice em vez de `Seq Scan`. Foi verificado que o teste falha quando o índice é removido.
+- **Nos 13 mil registros reais**, o filtro `N1 → N5` ainda usa a PK (cerca de 1 ms): o planejador trata origem e destino como independentes, mas nos dados cada origem tem um único destino. Foi testada estatística estendida (`CREATE STATISTICS ... dependencies`), que detectou a dependência mas não mudou o plano nesse tamanho, então não foi adotada. Em tabelas grandes, o planejador já escolhe o índice sozinho, como mostra a medição acima.
+- **Custo:** os índices ocupam espaço e deixam as escritas um pouco mais caras. Como as rotas são de leitura e o volume de escrita é pequeno, a troca compensa.
+
+### 12.3 O que deliberadamente não foi portado
+
+- **Cálculo de profundidade da cadeia** e **consulta de nome da planta com cache global**: no legado só gravam estado em memória, protegido por lock, e nunca aparecem na resposta. Reproduzi-los só adicionaria consultas e estado global compartilhado.
+- **`ex.Message` no 500**: não é repassado (seção 6.5).
+
+### 12.4 Campos `tempo_ms` e `consultas_sql`
+
+Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real medido no serviço. `consultas_sql` é `1`, a quantidade de consultas que a listagem executa; o valor é uma constante nomeada (`CONSULTAS_SQL_POR_LISTAGEM`) porque o contador do `DatabaseService` é global ao processo e ficaria incorreto sob requisições concorrentes.
+
+### 12.5 Organização e tipagem
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `escalonamentos.controller.ts` | Rota e leitura dos parâmetros de query |
+| `escalonamentos.service.ts` | Validação, limite, cronometragem e montagem da resposta |
+| `escalonamentos.repository.ts` | Único lugar com SQL |
+| `escalonamento.mapper.ts` | Linha do banco para item da resposta |
+| `filtro-nivel.ts` | Interpretação e validação do filtro de nível |
+| `escalonamentos.types.ts` | `EscalonamentoRow` (linha crua), `EscalonamentoItem` (resposta), tipos de nível |
+| `escalonamentos.constants.ts` | Limite e contagem de consultas |
+
+- `bigint` do Postgres chega como `string` no `pg` (evita perda de precisão); o mapper converte para número porque os ids ficam muito abaixo de 2^53.
+- `NivelHierarquico` é uma união (`'N1' | … | 'N5'`) derivada da lista de níveis, e o filtro é uma união discriminada (`ausente | valido | invalido`): o compilador obriga a tratar os três casos.
+
+### 12.6 Como foi validado
+
+- **Unitários:** 177 testes no projeto, 100% de cobertura.
+- **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
+- **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
+- **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
+
+## 13. Documentação da API (OpenAPI + Scalar)
+
+**Escolhido:** o `@nestjs/swagger` (versão 11, compatível com o Nest 11) gera um documento **OpenAPI 3** a partir do código, e o **Scalar** o exibe como interface de documentação. O Swagger UI foi avaliado e substituído pelo Scalar por ser mais legível e ter um cliente de requisições embutido mais completo.
+
+| Endereço | Conteúdo |
+|---|---|
+| `GET /docs` | Documentação interativa (Scalar): descrição, parâmetros, respostas, exemplos, trechos de código em vários idiomas e botão para executar a requisição |
+| `GET /docs-json` | Documento OpenAPI em JSON, para importar no Insomnia/Postman ou gerar clientes |
+
+**Por quê**
+- A documentação nasce do próprio código (decoradores nos controllers e nas classes de resposta), então **não fica desatualizada**: quando o contrato muda, o schema muda junto.
+- Um teste de integração garante que **toda rota real da aplicação aparece no documento**; criar uma rota nova sem documentá-la quebra o teste.
+- Cada rota documenta parâmetros (com os valores aceitos), exemplos reais e **todas as respostas possíveis**: 200, 400, 405 e 500.
+- O documento OpenAPI é independente da interface: trocar o visual não exigiu mexer nos controllers.
+
+**Como ficou organizado**
+- `src/docs/documentacao.ts`: monta o documento OpenAPI (título, descrição, tags), publica `/docs-json` e registra a página `/docs`. Chamada pelo `main.ts`; fica em uma função própria para ser testável.
+- `src/docs/pagina-scalar.ts`: função pura que gera o HTML da página (escapa título e URL), testada isoladamente.
+- `src/common/docs/erro.dto.ts`: formatos de erro compartilhados (`ErroSimplesDto`, `ErroPadraoDto`, `ErroMetodoNaoPermitidoDto`, ...).
+- Classes de resposta com `@ApiProperty` (`ListagemEscalonamentos`, `EscalonamentoItem`, `HealthOk`, ...). Antes eram `interface`, que some em tempo de execução e não gera schema. Os campos continuam os mesmos, então o restante do código segue tipado igual.
+- Campos que podem ser nulos (`piap_resumo`, `escalonamento_anterior`, `campo_escalonado_id`) estão marcados `nullable`.
+
+**Decisões e trade-offs**
+- **Sem o adaptador oficial do Scalar para Nest** (`@scalar/nestjs-api-reference`). Ele é um módulo somente ESM: o Jest não consegue carregá-lo nos testes e ele exige Node 22 ou superior, enquanto o projeto aceita Node 20. O modo por CDN do Scalar é apenas um HTML com duas tags `<script>`, então a página é gerada por uma função de poucas linhas, sem dependência extra.
+- **O script do Scalar vem de um CDN (jsDelivr), com versão fixa** (`@scalar/api-reference@1.86.2`). Fixar a versão evita que uma atualização do CDN altere a documentação sem aviso. O custo é que **a página `/docs` precisa de internet para renderizar**; a API e o `/docs-json` funcionam normalmente sem ela. Servir o bundle localmente acrescentaria cerca de 55 MB à imagem Docker, por isso não foi feito.
+- **Ferramentas promocionais e telemetria desativadas** (`showDeveloperTools: 'never'`, `telemetry: false`). Por padrão, em `localhost`, o Scalar exibe um painel e um modal de divulgação de hospedagem, que não devem aparecer em uma entrega técnica. Foi verificado no navegador, e há teste garantindo essa configuração.
+- **A documentação não valida requisições.** Ela descreve o contrato; a validação continua no serviço (`filtro-nivel.ts`). O menu de valores de `nivelOrigem` é só orientação: a API também aceita `n3` ou `" N3 "`, e isso está dito na descrição da rota.
+- **`/docs` e `/docs-json` são rotas a mais** em relação ao legado, mas não alteram o contrato das demais: rota inexistente continua `404`, e método diferente de `GET` continua `405` (inclusive em `/docs`). Há testes para isso.
+- **Os DTOs duplicam, em parte, os tipos internos.** A linha crua do banco (`EscalonamentoRow`) continua separada do que o cliente recebe (`EscalonamentoItem`), de propósito: o banco pode mudar sem mudar o contrato.
+- **Sempre habilitada.** Para este desafio ela faz parte da entrega. Em produção com dados sensíveis, valeria protegê-la ou desligá-la por variável de ambiente.
