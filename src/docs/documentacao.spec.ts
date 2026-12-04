@@ -5,6 +5,8 @@ import { EscalonamentosController } from '../escalonamentos/escalonamentos.contr
 import { EscalonamentosService } from '../escalonamentos/escalonamentos.service';
 import { HealthController } from '../health/health.controller';
 import { HealthService } from '../health/health.service';
+import { PiapsController } from '../piaps/piaps.controller';
+import { PiapsService } from '../piaps/piaps.service';
 import {
   CAMINHO_DOCUMENTACAO,
   CAMINHO_DOCUMENTO_JSON,
@@ -17,10 +19,15 @@ describe('configurarDocumentacao', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      controllers: [HealthController, EscalonamentosController],
+      controllers: [
+        HealthController,
+        EscalonamentosController,
+        PiapsController,
+      ],
       providers: [
         { provide: HealthService, useValue: { check: jest.fn() } },
         { provide: EscalonamentosService, useValue: { listar: jest.fn() } },
+        { provide: PiapsService, useValue: { listar: jest.fn() } },
       ],
     }).compile();
 
@@ -66,6 +73,7 @@ describe('configurarDocumentacao', () => {
     expect(res.body.tags.map((tag: { name: string }) => tag.name)).toEqual([
       'Saúde',
       'Escalonamentos',
+      'PIAPs',
     ]);
   });
 
@@ -75,7 +83,7 @@ describe('configurarDocumentacao', () => {
     );
 
     expect(Object.keys(res.body.paths)).toEqual(
-      expect.arrayContaining(['/health', '/api/escalonamentos']),
+      expect.arrayContaining(['/health', '/api/escalonamentos', '/api/piaps']),
     );
     for (const caminho of Object.values(res.body.paths)) {
       expect(Object.keys(caminho as object)).toEqual(['get']);
@@ -114,6 +122,61 @@ describe('configurarDocumentacao', () => {
       '405',
       '500',
     ]);
+  });
+
+  it('documenta filtros, respostas e exemplos de /api/piaps', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const operacao = res.body.paths['/api/piaps'].get;
+
+    expect(operacao.tags).toEqual(['PIAPs']);
+    expect(
+      operacao.parameters.map(
+        (parametro: { name: string; required: boolean; in: string }) => [
+          parametro.name,
+          parametro.in,
+          parametro.required,
+        ],
+      ),
+    ).toEqual([
+      ['status', 'query', false],
+      ['top3', 'query', false],
+    ]);
+    expect(operacao.parameters[0].schema).toEqual({
+      type: 'string',
+      example: 'ABERTO',
+    });
+    expect(Object.keys(operacao.responses)).toEqual([
+      '200',
+      '400',
+      '405',
+      '500',
+    ]);
+  });
+
+  it('descreve os schemas de PIAPs com autor anulavel e listas aninhadas', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const schemas = res.body.components.schemas;
+
+    expect(Object.keys(schemas)).toEqual(
+      expect.arrayContaining([
+        'ListagemPiaps',
+        'PiapItem',
+        'AutorPiap',
+        'EscalonamentoDoPiap',
+        'ComentarioDoPiap',
+      ]),
+    );
+    expect(schemas.ListagemPiaps.required).toEqual(
+      expect.arrayContaining(['total', 'tempo_ms', 'consultas_sql', 'itens']),
+    );
+    expect(schemas.PiapItem.properties.criado_por.nullable).toBe(true);
+    expect(schemas.PiapItem.properties.escalonamentos.type).toBe('array');
+    expect(schemas.PiapItem.properties.comentarios.type).toBe('array');
+    expect(schemas.ComentarioDoPiap.properties.texto.nullable).toBe(true);
   });
 
   it('descreve os schemas de resposta com campos anulaveis', async () => {

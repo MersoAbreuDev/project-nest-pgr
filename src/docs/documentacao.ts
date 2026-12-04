@@ -25,6 +25,10 @@ export function configurarDocumentacao(app: INestApplication): void {
       'Escalonamentos',
       'Trilha de subida hierárquica entre níveis (N1 a N5)',
     )
+    .addTag(
+      'PIAPs',
+      'Problemas registrados, com autor, escalonamentos e comentários',
+    )
     .build();
 
   const documento = SwaggerModule.createDocument(app, config);

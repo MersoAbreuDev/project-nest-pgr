@@ -5,6 +5,7 @@ import { DatabaseModule } from './database/database.module';
 import { EscalonamentosModule } from './escalonamentos/escalonamentos.module';
 import { HealthModule } from './health/health.module';
 import { ObservabilidadeModule } from './observabilidade/observabilidade.module';
+import { PiapsModule } from './piaps/piaps.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { ObservabilidadeModule } from './observabilidade/observabilidade.module'
     DatabaseModule,
     HealthModule,
     EscalonamentosModule,
+    PiapsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

@@ -1,0 +1,3 @@
+export const LIMITE_PADRAO_PIAPS = 12;
+
+export const LIMITE_COMENTARIOS_POR_PIAP = 5;
