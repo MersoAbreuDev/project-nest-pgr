@@ -14,6 +14,8 @@ export class HealthService {
     try {
       const result = await this.database.query<{ ok: number }>(
         'SELECT 1 AS ok',
+        [],
+        'health.ping',
       );
 
       if (result.rows[0]?.ok !== 1) {

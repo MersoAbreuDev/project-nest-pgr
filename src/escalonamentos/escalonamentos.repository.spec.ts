@@ -25,6 +25,14 @@ describe('EscalonamentosRepository', () => {
     expect(query.mock.calls[0][1]).toEqual([15]);
   });
 
+  it('identifica a consulta pelo nome para metricas e rastreamento', async () => {
+    const { repository, query } = criarRepository();
+
+    await repository.listar({}, 15);
+
+    expect(query.mock.calls[0][2]).toBe('escalonamentos.listar');
+  });
+
   it('filtra por origem com parametro posicional', async () => {
     const { repository, query } = criarRepository();
 

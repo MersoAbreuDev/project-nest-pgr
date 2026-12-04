@@ -20,6 +20,19 @@ Com a aplicacao no ar, a documentacao interativa fica em:
 - `http://localhost:3300/docs`: documentacao em Scalar, com exemplos, trechos de codigo e botao para executar as requisicoes (a pagina carrega o Scalar de um CDN, entao precisa de internet)
 - `http://localhost:3300/docs-json`: documento OpenAPI (importavel no Insomnia ou Postman)
 
+## Observabilidade
+
+A aplicacao ja emite logs, metricas e rastreamento no padrao OpenTelemetry (detalhes na secao 14 de `DECISOES.md`). A stack de coleta e visualizacao entra na etapa de implantacao.
+
+- Toda resposta traz o cabecalho `x-request-id` (o cliente pode enviar o proprio).
+- Os logs saem em JSON na saida padrao, uma linha por requisicao, com rota, status, duracao e consultas SQL:
+
+```bash
+docker compose logs -f pgr-api
+```
+
+- `LOG_LEVEL=debug` mostra tambem as sondas de `/health`.
+
 ## Variaveis de ambiente
 
 Todas sao opcionais. Os padroes sao os mesmos do legado, entao funcionam direto com o banco do `docker-compose.yml` da raiz do repositorio.
@@ -34,6 +47,7 @@ Todas sao opcionais. Os padroes sao os mesmos do legado, entao funcionam direto 
 | `PGR_DB_PASSWORD` | `pgr_dev_password` | Senha do banco |
 | `PGR_DB_POOL_MAX` | `20` | Maximo de conexoes no pool |
 | `PGR_DB_CONNECTION_TIMEOUT_MS` | `3000` | Tempo maximo para obter conexao antes de falhar (ms) |
+| `LOG_LEVEL` | `info` | Nivel dos logs JSON: `fatal`, `error`, `warn`, `info`, `debug`, `trace` ou `silent` |
 
 Valores vazios ou invalidos (ex.: `PORT=abc`) caem no padrao. Exemplo:
 

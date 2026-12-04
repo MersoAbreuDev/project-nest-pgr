@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { Pool } from 'pg';
+import { Telemetria } from '../observabilidade/telemetria';
 import { DatabaseService } from './database.service';
 
 const mockPool = {
@@ -22,6 +23,19 @@ const ENVS = [
   'PGR_DB_CONNECTION_TIMEOUT_MS',
 ];
 
+const medirConsulta = jest.fn(
+  (_nome: string, _texto: string, executar: () => Promise<unknown>) =>
+    executar(),
+);
+const observarPool = jest.fn();
+
+function criarService(): DatabaseService {
+  return new DatabaseService({
+    medirConsulta,
+    observarPool,
+  } as unknown as Telemetria);
+}
+
 describe('DatabaseService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -35,7 +49,7 @@ describe('DatabaseService', () => {
   });
 
   it('cria o pool com os padroes do legado quando nao ha envs', () => {
-    new DatabaseService();
+    criarService();
 
     expect(Pool).toHaveBeenCalledTimes(1);
     expect(Pool).toHaveBeenCalledWith({
@@ -58,7 +72,7 @@ describe('DatabaseService', () => {
     process.env.PGR_DB_POOL_MAX = '7';
     process.env.PGR_DB_CONNECTION_TIMEOUT_MS = '1200';
 
-    new DatabaseService();
+    criarService();
 
     expect(Pool).toHaveBeenCalledWith({
       host: 'banco.interno',
@@ -75,7 +89,7 @@ describe('DatabaseService', () => {
     const loggerError = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation();
-    new DatabaseService();
+    criarService();
 
     expect(mockPool.on).toHaveBeenCalledWith('error', expect.any(Function));
 
@@ -90,7 +104,7 @@ describe('DatabaseService', () => {
   it('executa a consulta no pool repassando texto e parametros', async () => {
     const resultado = { rows: [{ id: 1 }] };
     mockPool.query.mockResolvedValue(resultado);
-    const service = new DatabaseService();
+    const service = criarService();
 
     await expect(
       service.query('SELECT * FROM planta WHERE id = $1', [1]),
@@ -104,7 +118,7 @@ describe('DatabaseService', () => {
 
   it('usa lista de parametros vazia quando nenhuma e informada', async () => {
     mockPool.query.mockResolvedValue({ rows: [] });
-    const service = new DatabaseService();
+    const service = criarService();
 
     await service.query('SELECT 1');
 
@@ -115,7 +129,7 @@ describe('DatabaseService', () => {
     mockPool.query
       .mockResolvedValueOnce({ rows: [] })
       .mockRejectedValueOnce(new Error('falhou'));
-    const service = new DatabaseService();
+    const service = criarService();
 
     expect(service.queriesExecuted).toBe(0);
 
@@ -125,9 +139,39 @@ describe('DatabaseService', () => {
     expect(service.queriesExecuted).toBe(2);
   });
 
+  it('executa a consulta dentro da medicao de telemetria com o nome informado', async () => {
+    mockPool.query.mockResolvedValue({ rows: [] });
+    const service = criarService();
+
+    await service.query('SELECT 1', [], 'saude.ping');
+    await service.query('SELECT 2');
+
+    expect(medirConsulta).toHaveBeenNthCalledWith(
+      1,
+      'saude.ping',
+      'SELECT 1',
+      expect.any(Function),
+    );
+    expect(medirConsulta).toHaveBeenNthCalledWith(
+      2,
+      'sql',
+      'SELECT 2',
+      expect.any(Function),
+    );
+  });
+
+  it('expoe o estado do pool para a telemetria', () => {
+    Object.assign(mockPool, { totalCount: 4, idleCount: 3, waitingCount: 1 });
+    criarService();
+
+    const ler = observarPool.mock.calls[0][0] as () => unknown;
+
+    expect(ler()).toEqual({ total: 4, ocioso: 3, aguardando: 1 });
+  });
+
   it('encerra o pool ao destruir o modulo', async () => {
     mockPool.end.mockResolvedValue(undefined);
-    const service = new DatabaseService();
+    const service = criarService();
 
     await service.onModuleDestroy();
 

@@ -8,6 +8,22 @@ export interface DatabaseConfig {
   connectionTimeoutMillis: number;
 }
 
+export const NIVEIS_DE_LOG = [
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'silent',
+] as const;
+
+export type NivelDeLog = (typeof NIVEIS_DE_LOG)[number];
+
+export interface LogConfig {
+  nivel: NivelDeLog;
+}
+
 const DEFAULT_SERVER_PORT = 3300;
 
 function textOr(value: string | undefined, fallback: string): string {
@@ -39,4 +55,10 @@ export function loadDatabaseConfig(
       3000,
     ),
   };
+}
+
+export function loadLogConfig(env: NodeJS.ProcessEnv = process.env): LogConfig {
+  const informado = env.LOG_LEVEL?.trim().toLowerCase();
+  const nivel = NIVEIS_DE_LOG.find((candidato) => candidato === informado);
+  return { nivel: nivel ?? 'info' };
 }

@@ -1,4 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  criarContexto,
+  executarComContexto,
+  registrarConsulta,
+} from '../observabilidade/contexto-requisicao';
 import { EscalonamentosRepository } from './escalonamentos.repository';
 import { EscalonamentosService } from './escalonamentos.service';
 import { EscalonamentoRow } from './escalonamentos.types';
@@ -21,7 +26,10 @@ const LINHA: EscalonamentoRow = {
 };
 
 function criarService(rows: EscalonamentoRow[] = [LINHA]) {
-  const listar = jest.fn().mockResolvedValue(rows);
+  const listar = jest.fn().mockImplementation(async () => {
+    registrarConsulta(2);
+    return rows;
+  });
   const service = new EscalonamentosService({
     listar,
   } as unknown as EscalonamentosRepository);
@@ -43,7 +51,9 @@ describe('EscalonamentosService', () => {
   it('monta o contrato com total, tempo, consultas e itens', async () => {
     const { service } = criarService();
 
-    const resultado = await service.listar(undefined, undefined);
+    const resultado = await executarComContexto(criarContexto('teste'), () =>
+      service.listar(undefined, undefined),
+    );
 
     expect(resultado.total).toBe(1);
     expect(resultado.consultas_sql).toBe(1);
@@ -55,6 +65,14 @@ describe('EscalonamentosService', () => {
       piap_id: 1,
       piap_resumo: { problema: 'Desvio', status: 'ABERTO', planta_id: 5 },
     });
+  });
+
+  it('consultas_sql e zero quando nao ha requisicao em andamento', async () => {
+    const { service } = criarService();
+
+    const resultado = await service.listar(undefined, undefined);
+
+    expect(resultado.consultas_sql).toBe(0);
   });
 
   it('total acompanha a quantidade de itens', async () => {

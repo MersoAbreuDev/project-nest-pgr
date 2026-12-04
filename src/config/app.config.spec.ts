@@ -1,4 +1,8 @@
-import { loadDatabaseConfig, loadServerPort } from './app.config';
+import {
+  loadDatabaseConfig,
+  loadLogConfig,
+  loadServerPort,
+} from './app.config';
 
 describe('app.config', () => {
   describe('loadServerPort', () => {
@@ -93,6 +97,46 @@ describe('app.config', () => {
       expect(config.host).toBe('localhost');
       expect(config.port).toBe(55432);
       expect(config.poolMax).toBe(20);
+    });
+  });
+
+  describe('loadLogConfig', () => {
+    it('usa info por padrao', () => {
+      expect(loadLogConfig({})).toEqual({ nivel: 'info' });
+    });
+
+    it.each(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])(
+      'aceita o nivel %s',
+      (nivel) => {
+        expect(loadLogConfig({ LOG_LEVEL: nivel })).toEqual({ nivel });
+      },
+    );
+
+    it('ignora maiusculas e espacos', () => {
+      expect(loadLogConfig({ LOG_LEVEL: '  DEBUG ' })).toEqual({
+        nivel: 'debug',
+      });
+    });
+
+    it('cai em info quando o nivel e invalido', () => {
+      expect(loadLogConfig({ LOG_LEVEL: 'barulhento' })).toEqual({
+        nivel: 'info',
+      });
+    });
+
+    it('le de process.env quando nenhum ambiente e informado', () => {
+      const original = process.env.LOG_LEVEL;
+      process.env.LOG_LEVEL = 'warn';
+
+      try {
+        expect(loadLogConfig()).toEqual({ nivel: 'warn' });
+      } finally {
+        if (original === undefined) {
+          delete process.env.LOG_LEVEL;
+        } else {
+          process.env.LOG_LEVEL = original;
+        }
+      }
     });
   });
 });
