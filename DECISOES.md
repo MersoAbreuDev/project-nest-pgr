@@ -238,6 +238,18 @@ Agora é **uma consulta** com dois `LEFT JOIN` (escalonamento anterior e PIAP), 
 
 #### Índices
 
+**Por que criar índices.** O enunciado não cita índices, mas pede "estruturar consultas ao banco de dados e agregações de forma rápida e escalável" (requisito 3). Índice é uma das ferramentas dessa escalabilidade, e o próprio `sql/schema.sql` entregue é descrito como a definição "inicial" do banco. Nada no enunciado proíbe evoluí-lo.
+
+**O que melhora.** Um índice permite ao Postgres achar as linhas de um filtro direto, sem ler a tabela inteira. O tempo de resposta passa a depender de quantas linhas casam com o filtro, e não do tamanho da tabela.
+
+**Ressalva honesta.** Com os 13 mil escalonamentos entregues, **este índice não muda o resultado de forma perceptível**: a rota já responde em cerca de 1 ms, e quase todo o ganho (de 65–72 ms para 1 ms) vem de trocar 20 consultas por uma. O índice protege contra o crescimento da tabela, como mostra a medição com 3 milhões de linhas abaixo. É uma decisão de escalabilidade, não de correção do cenário atual.
+
+**Cuidados para não interferir na avaliação:**
+
+- O `sql/schema.sql` entregue **não foi alterado**. Os índices ficam em um arquivo separado (`sql/indices.sql`), que pode ser removido sem afetar nada.
+- Os índices só adicionam estruturas de apoio. Não mudam tabelas, colunas, dados nem o contrato da API, e o legado continua funcionando igual sobre o mesmo banco.
+- A API não depende deles para funcionar. Se o avaliador recriar o banco só com o `schema.sql`, as respostas são as mesmas, apenas sem a proteção contra filtros raros em tabelas grandes.
+
 Para os filtros comuns, a chave primária basta: `ORDER BY id LIMIT 15` percorre a PK e para nos primeiros 15 registros que passam no filtro. O problema aparece quando o filtro **quase não casa com nada** (ex.: `nivelOrigem=N1&nivelDestino=N5`, que não existe nos dados): sem um índice adequado, o Postgres lê a tabela inteira para descobrir que não há resultado.
 
 Foram criados dois índices em `sql/indices.sql`:
