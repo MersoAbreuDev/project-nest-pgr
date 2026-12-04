@@ -18,6 +18,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 12. [Rota `GET /api/escalonamentos`](#12-rota-get-apiescalonamentos)
 13. [Documentação da API (OpenAPI + Scalar)](#13-documentação-da-api-openapi--scalar)
 14. [Observabilidade: aplicação preparada](#14-observabilidade-aplicação-preparada)
+15. [Rota `GET /api/piaps`](#15-rota-get-apipiaps)
 
 ---
 
@@ -157,7 +158,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 248 testes.
+- **Estado atual:** 100% nas quatro métricas, 355 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -192,7 +193,7 @@ Além da suíte automatizada, o comportamento é conferido **contra o legado em 
 | Rota | Problema no legado | Abordagem |
 |---|---|---|
 | `GET /api/escalonamentos` | N+1 | **Implementada** (seção 12): uma consulta com `LEFT JOIN` |
-| `GET /api/piaps` | N+1 | Idem; filtros e ordenação no SQL, não em memória |
+| `GET /api/piaps` | N+1 aninhado (44 a 49 consultas) | **Implementada** (seção 15): 3 consultas em lote |
 | `GET /api/reunioes` | N+1 | Idem; paginação/filtro no banco |
 | `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | Agregações (`COUNT … FILTER`, `GROUP BY`) em poucas consultas |
 | `GET /api/reunioes/:id/resumo` | N+1 e dependências cruzadas | Consultas em lote + montagem em memória |
@@ -301,7 +302,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 248 testes no projeto, 100% de cobertura.
+- **Unitários:** 355 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -388,4 +389,83 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 - *Bootstrap* do SDK (traces e métricas via OTLP) ligado por variáveis `OTEL_*`, desligado por padrão.
 - Coletor, Prometheus, Loki, Tempo e Grafana no `docker compose` da VPS, com *dashboards* e alertas básicos (latência p95, taxa de erro, `consultas por requisição`, pool saturado).
 - Endpoint de *readiness* separado do `/health` (o `/health` atual, por contrato do legado, já consulta o banco).
+
+## 15. Rota `GET /api/piaps`
+
+### 15.1 Contrato mantido
+
+Medido ao vivo contra o legado, com 32 requisições (filtros válidos, inválidos, combinados e casos de borda): **31 respostas idênticas na primeira rodada** e **a única divergência corrigida em seguida** (ver 15.4). Os campos `tempo_ms` e `consultas_sql` são os únicos que mudam, por serem medições.
+
+- **Filtros opcionais:** `status` e `top3`.
+  - `status`: espaços nas pontas são ignorados, minúsculas são aceitas, só `A-Z`, `0-9` e `_` são permitidos. Fora disso, `400` com `{"erro":"Filtro de status inválido"}`. Em branco é ignorado. Parâmetro repetido (`?status=A&status=B`) é `400`, porque o .NET junta os valores com vírgula, que não é permitida.
+  - `top3`: `true`, `1` ou `sim` filtram os marcados; `false`, `0` ou `nao` filtram os não marcados. **Qualquer outro valor é ignorado, sem erro** (inclusive `não` com acento e parâmetro repetido), como no legado.
+- **Limite e ordem:** 12 itens, por `id` crescente.
+- **Item:** o PIAP com `criado_por` (`{id, nome, cargo}` ou `null`), todos os `escalonamentos` e os 5 `comentarios` mais recentes, cada um com o nome do autor.
+- **Valores padrão do legado para nulos**, aplicados no SQL com `COALESCE`: textos viram `""`, `planta_id` e `reuniao_id` viram `0`, booleanos viram `false`, datas viram `""`, níveis de escalonamento viram `N1` e `N2`, e o autor de um comentário não encontrado vira `"N/A"`.
+- `405` para métodos diferentes de `GET`; `/api/piaps/` (com barra final) também funciona.
+- **Não portado:** a mensagem interna do banco no `500` (`detalhe: ex.Message`), o contador global `TotalPiapsProcessados`, a "prioridade calculada" e a trilha em memória. Nenhum deles chegava à resposta.
+
+### 15.2 Desempenho: de 44–49 consultas para 3
+
+O legado fazia, para cada um dos 12 PIAPs, uma consulta do autor, uma de escalonamentos, uma de comentários e uma para o autor de cada comentário, tudo com SQL concatenado: **44 a 49 consultas por requisição** (45 sem filtros).
+
+Agora são **3 consultas fixas**, não importa quantos PIAPs a página traga:
+
+| Consulta | O que faz |
+|---|---|
+| `piaps.listar` | PIAPs com o autor por `LEFT JOIN`, filtros parametrizados, `ORDER BY id LIMIT 12` |
+| `piaps.escalonamentos` | Escalonamentos de todos os PIAPs da página, com `piap_id = ANY($1::bigint[])` |
+| `piaps.comentarios` | Os 5 mais recentes de cada PIAP, com o autor, via `unnest` + `LATERAL ... LIMIT 5` e `LEFT JOIN` em `pessoa` |
+
+Sem resultados (por exemplo, `status` que não existe), só a primeira consulta roda, como no legado.
+
+Medido no banco carregado (8.000 PIAPs, 13.223 escalonamentos, 25.000 comentários). Novo: requisição completa pela rede local, mediana de 40 chamadas. Legado: o `tempo_ms` que ele próprio informa, que fica entre 170 e 190 ms nas chamadas repetidas:
+
+| | Legado | Novo, sem índices novos | Novo, com índices |
+|---|---|---|---|
+| Consultas SQL | 44 a 49 | 3 | 3 |
+| `GET /api/piaps` | cerca de 180 ms | 10,4 ms | **2,3 ms** |
+| `status=ABERTO&top3=true` | cerca de 180 ms | 11,0 ms | **2,1 ms** |
+| `status=INEXISTENTE` | 9 ms | 1,9 ms | **0,9 ms** |
+
+A maior parte do ganho vem de trocar 45 consultas por 3 (de 180 ms para 10 ms); os índices levam de 10 ms para 2 ms.
+
+### 15.3 Índices
+
+Em `sql/indices.sql`, junto com os da seção 12.2:
+
+| Índice | Atende |
+|---|---|
+| `idx_escalonamento_piap_id` em `(piap_id, id)` | busca dos escalonamentos de vários PIAPs |
+| `idx_comentario_entidade_recentes` em `(entidade_tipo, entidade_id, criado_em DESC, id)` | os 5 comentários mais recentes de cada PIAP, já na ordem pedida, sem ordenar |
+| `idx_piap_status_maiusculo_id` em `(UPPER(status), id)` | filtro por status |
+
+O índice de status é sobre `UPPER(status)` porque o legado compara em maiúsculas; um índice comum em `status` não seria usado por essa consulta.
+
+Medido em tabelas temporárias **100 vezes maiores** (800 mil PIAPs, 1,3 milhão de escalonamentos, 2,5 milhões de comentários), em milissegundos:
+
+| Consulta | Sem índice | Com índice |
+|---|---|---|
+| Comentários dos 12 PIAPs | 1.033 | 0,05 |
+| Escalonamentos dos 12 PIAPs | 48 | 0,09 |
+| Status raro, com `LIMIT 12` | 84 | 0,05 |
+
+Sem o índice, a busca de comentários varre a tabela inteira uma vez por PIAP (12 vezes), o que cresceria de forma linear com o tamanho da tabela.
+
+- **Não foi criado índice em `top3`:** é booleano de baixa seletividade (cerca de 30% das linhas), então a chave primária atende bem.
+- **Teste:** a suíte com Postgres real confirma que os índices existem e que as consultas de escalonamentos e comentários não fazem `Seq Scan`. Foi verificado que esses testes falham quando os índices são removidos.
+- **Mesma ressalva da seção 12.2:** o `schema.sql` entregue não foi alterado, e a API funciona sem os índices (só mais lenta).
+
+### 15.4 Detalhes de paridade encontrados
+
+- **Empate nos comentários.** O legado ordena por `criado_em DESC`, e em 9 PIAPs existem comentários com exatamente a mesma data. Nesses casos a ordem do legado é indefinida pela especificação do SQL, mas na prática sai por `id` crescente. O novo desempata explicitamente por `id ASC` (e o índice já guarda nessa ordem), para o resultado ser sempre o mesmo. Há teste com os PIAPs reais que têm empate.
+- **Maiúsculas do .NET.** Na comparação com o legado ao vivo, a única divergência foi `status=EM_ANALıSE` (com `ı`, i sem ponto): o .NET não converte `ı` em `I` e responde `400`, enquanto o JavaScript converte. Já o `ſ` (s longo) o .NET converte em `S`. A conversão foi escrita para reproduzir exatamente isso (só letras `a-z` e `ſ`), e ambos os casos estão nos testes. É um caso de borda sem uso real, mas custou poucas linhas e deixou a comparação em 100%.
+
+### 15.5 Organização e validação
+
+- `src/piaps/`: `filtro-status.ts` e `filtro-top3.ts` (funções puras), `piaps.repository.ts` (as 3 consultas), `piap.mapper.ts` (agrupa por PIAP e converte ids), `piaps.service.ts`, `piaps.controller.ts` (com a documentação OpenAPI) e os tipos.
+- As consultas de escalonamentos e comentários por lista de PIAPs ficaram no repositório de forma reutilizável: `/api/reunioes/:id/resumo` também monta PIAPs com escalonamentos em laço e deve usá-las.
+- As 3 consultas rodam em sequência, e não em paralelo: cada requisição usa uma conexão por vez, o que torna o uso do pool previsível sob carga (o pool tem 20 conexões).
+- **Testes:** unitários para os filtros, mapper, repositório, service e controller; integração com banco simulado (contrato, 3 consultas nomeadas e seus parâmetros, filtros, `400`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 19 casos com a resposta capturada do legado (`test/fixtures/piaps-legado.json`), confere a ordem dos empates e o plano de execução.
+- `consultas_sql` é medido por requisição (seção 14), e as consultas têm nome (`piaps.listar`, `piaps.escalonamentos`, `piaps.comentarios`) para aparecerem nas métricas e nos *traces*.
 
