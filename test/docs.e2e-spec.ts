@@ -51,7 +51,12 @@ describe('Documentacao da API (integracao)', () => {
 
     expect(
       Object.keys(res.body.paths).sort((a, b) => a.localeCompare(b)),
-    ).toEqual(['/api/escalonamentos', '/api/piaps', '/health']);
+    ).toEqual([
+      '/api/escalonamentos',
+      '/api/piaps',
+      '/api/reunioes',
+      '/health',
+    ]);
   });
 
   it('a documentacao nao altera o contrato de rota inexistente', async () => {

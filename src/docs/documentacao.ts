@@ -29,6 +29,10 @@ export function configurarDocumentacao(app: INestApplication): void {
       'PIAPs',
       'Problemas registrados, com autor, escalonamentos e comentários',
     )
+    .addTag(
+      'Reuniões',
+      'Reuniões por nível, com presença, PIAPs e planos de ação',
+    )
     .build();
 
   const documento = SwaggerModule.createDocument(app, config);

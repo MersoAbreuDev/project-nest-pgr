@@ -1,0 +1,3 @@
+export const LIMITE_PADRAO_REUNIOES = 12;
+
+export const MAIOR_ID_DE_PLANTA = 2147483647n;

@@ -6,6 +6,7 @@ import { EscalonamentosModule } from './escalonamentos/escalonamentos.module';
 import { HealthModule } from './health/health.module';
 import { ObservabilidadeModule } from './observabilidade/observabilidade.module';
 import { PiapsModule } from './piaps/piaps.module';
+import { ReunioesModule } from './reunioes/reunioes.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { PiapsModule } from './piaps/piaps.module';
     HealthModule,
     EscalonamentosModule,
     PiapsModule,
+    ReunioesModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

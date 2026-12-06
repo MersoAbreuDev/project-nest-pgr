@@ -6,6 +6,10 @@ import {
   PiapRow,
 } from '../src/piaps/piaps.types';
 import { criarAppComBancoFalso } from './support/app-teste';
+import {
+  descreverFalhasDoBanco,
+  descreverMetodoNaoPermitido,
+} from './support/erros-padrao';
 
 function piap(id: string, parcial: Partial<PiapRow> = {}): PiapRow {
   return {
@@ -314,37 +318,11 @@ describe('GET /api/piaps (integracao, banco mockado)', () => {
     });
   });
 
-  describe('405', () => {
-    it.each(['post', 'put', 'patch', 'delete'] as const)(
-      '%s responde 405 sem tocar no banco',
-      async (metodo) => {
-        const res = await request(app.getHttpServer())
-          [metodo]('/api/piaps')
-          .expect(405);
+  descreverMetodoNaoPermitido(() => app, query, '/api/piaps');
 
-        expect(res.body.erro).toBeDefined();
-        expect(query).not.toHaveBeenCalled();
-      },
-    );
-  });
+  descreverFalhasDoBanco(() => app, query, '/api/piaps', 'piap');
 
   describe('500', () => {
-    it('falha na consulta responde mensagem amigavel sem vazar detalhes', async () => {
-      query.mockRejectedValue(
-        new Error('relation "piap" does not exist at position 123'),
-      );
-
-      const res = await request(app.getHttpServer())
-        .get('/api/piaps')
-        .expect(500);
-
-      expect(res.body.erro).toBe('Erro interno');
-      expect(JSON.stringify(res.body)).not.toContain('piap');
-      expect(res.body.detalhe).toBe(
-        'Não foi possível processar sua solicitação. Tente novamente em instantes.',
-      );
-    });
-
     it('falha em uma das consultas em lote tambem vira 500, sem resposta parcial', async () => {
       query.mockImplementation(
         (_texto: string, _parametros: unknown[], nome: string) => {
@@ -362,18 +340,6 @@ describe('GET /api/piaps (integracao, banco mockado)', () => {
         .expect(500);
 
       expect(res.body).not.toHaveProperty('itens');
-    });
-
-    it('banco indisponivel responde mensagem especifica', async () => {
-      query.mockRejectedValue(
-        Object.assign(new Error('conexao recusada'), { code: 'ECONNREFUSED' }),
-      );
-
-      const res = await request(app.getHttpServer())
-        .get('/api/piaps')
-        .expect(500);
-
-      expect(res.body.erro).toBe('Banco de dados indisponível');
     });
   });
 });

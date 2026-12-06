@@ -19,6 +19,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 13. [Documentação da API (OpenAPI + Scalar)](#13-documentação-da-api-openapi--scalar)
 14. [Observabilidade: aplicação preparada](#14-observabilidade-aplicação-preparada)
 15. [Rota `GET /api/piaps`](#15-rota-get-apipiaps)
+16. [Rota `GET /api/reunioes`](#16-rota-get-apireunioes)
 
 ---
 
@@ -158,7 +159,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 355 testes.
+- **Estado atual:** 100% nas quatro métricas, 448 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -194,7 +195,7 @@ Além da suíte automatizada, o comportamento é conferido **contra o legado em 
 |---|---|---|
 | `GET /api/escalonamentos` | N+1 | **Implementada** (seção 12): uma consulta com `LEFT JOIN` |
 | `GET /api/piaps` | N+1 aninhado (44 a 49 consultas) | **Implementada** (seção 15): 3 consultas em lote |
-| `GET /api/reunioes` | N+1 | Idem; paginação/filtro no banco |
+| `GET /api/reunioes` | N+1 (61 consultas) | **Implementada** (seção 16): 1 consulta com agregações laterais |
 | `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | Agregações (`COUNT … FILTER`, `GROUP BY`) em poucas consultas |
 | `GET /api/reunioes/:id/resumo` | N+1 e dependências cruzadas | Consultas em lote + montagem em memória |
 
@@ -302,7 +303,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 355 testes no projeto, 100% de cobertura.
+- **Unitários:** 448 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -469,3 +470,80 @@ Sem o índice, a busca de comentários varre a tabela inteira uma vez por PIAP (
 - **Testes:** unitários para os filtros, mapper, repositório, service e controller; integração com banco simulado (contrato, 3 consultas nomeadas e seus parâmetros, filtros, `400`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 19 casos com a resposta capturada do legado (`test/fixtures/piaps-legado.json`), confere a ordem dos empates e o plano de execução.
 - `consultas_sql` é medido por requisição (seção 14), e as consultas têm nome (`piaps.listar`, `piaps.escalonamentos`, `piaps.comentarios`) para aparecerem nas métricas e nos *traces*.
 
+## 16. Rota `GET /api/reunioes`
+
+### 16.1 Contrato mantido
+
+Medido ao vivo contra o legado, com 43 requisições (filtros válidos, inválidos, combinados, repetidos, em branco e casos de borda): **43 respostas idênticas na primeira rodada**. Os campos `tempo_ms` e `consultas_sql` são os únicos que mudam, por serem medições.
+
+- **Filtros opcionais:** `plantaId`, `nivel` e `turno`.
+  - `plantaId`: só dígitos, com espaços nas pontas ignorados (`007` vale `7`). Qualquer outra coisa é `400` com `{"erro":"plantaId inválido","valor_recebido":"<como veio>"}`. Parâmetro repetido (`?plantaId=1&plantaId=2`) é `400` com `valor_recebido` `"1,2"`, porque o .NET junta os valores com vírgula.
+  - `nivel`: `N1` a `N5`, com espaços ignorados e minúsculas aceitas. Fora disso, `400` com `{"erro":"nivel inválido","valores_aceitos":["N1",…,"N5"]}`.
+  - `plantaId` é validado antes de `nivel`.
+  - `turno`: filtra pela hora de `inicio`. `A` ou `MANHA` (06h às 14h), `B` ou `TARDE` (14h às 22h), `C` ou `NOITE` (22h às 06h). **Qualquer outro valor é ignorado, sem erro**, como no legado. O `turno` não aparece no README do enunciado, mas existe no código do legado e foi mantido.
+  - Filtros em branco são ignorados.
+- **Limite e ordem:** 12 itens, por `id` crescente.
+- **Item:** dados da reunião, `planta_nome` (`"<nome> (<código>)"`, ou `"Unidade #<id>"` se a planta não existir), `total_participantes`, `total_presentes`, `total_piaps` e `total_planos_abertos`. Um plano conta como aberto quando não está concluído e o status não é `CONCLUIDO` nem `CANCELADO`.
+- **Valores padrão do legado para nulos**, aplicados no SQL com `COALESCE`: `nivel` vira `N1`, `status` vira `ABERTA`, textos e datas viram `""`, números viram `0`.
+- `405` para métodos diferentes de `GET`; `/api/reunioes/` (com barra final) também funciona.
+- **Não portado:** a mensagem interna do banco no `500`, o cálculo de `statusTempo` (`NO_PRAZO`, `ESTOURO_CRITICO`…), a soma dos tempos dos pilares, o total de líderes presentes e os contadores e caches globais em memória. Nenhum deles chegava à resposta; eram só estado interno protegido por *lock*. Deixar de calculá-los também elimina as consultas de pilares e de papéis.
+
+### 16.2 Desempenho: de 61 consultas para 1
+
+O legado fazia, para cada uma das 12 reuniões, uma consulta da planta, uma de presença, uma de PIAPs, uma de planos de ação e uma de pilares, tudo com SQL concatenado: **61 consultas por requisição** (1 + 12 × 5).
+
+Agora é **uma única consulta** (`reunioes.listar`): a página de 12 reuniões é recortada primeiro (`ORDER BY id LIMIT 12`, com os filtros parametrizados) e só então recebe a planta por `LEFT JOIN` e as três contagens por `LEFT JOIN LATERAL` com `count(*) FILTER`. Assim cada tabela filha é lida só para as 12 reuniões da página, e não inteira.
+
+Medido no banco carregado (20.000 reuniões, 80.000 presenças, 8.000 PIAPs, 18.000 planos de ação). Mediana de 40 chamadas pela rede local, ambos contra o mesmo banco:
+
+| Chamada | Legado | Novo |
+|---|---|---|
+| Consultas SQL | 61 | **1** |
+| `GET /api/reunioes` | 181 ms | **1,0 ms** |
+| `?plantaId=7` | 181 ms | **1,0 ms** |
+| `?nivel=N5&turno=C` | 182 ms | **1,0 ms** |
+| `?plantaId=9999` (sem resultado) | 3,3 ms | **0,8 ms** |
+
+Sob carga (`autocannon`, 6 s, container local, 0 erros): 4.871 req/s com 10 conexões (p99 4 ms), 4.762 req/s com 50 (p99 14 ms) e 4.554 req/s com 200 (p99 63 ms).
+
+### 16.3 Índices
+
+Em `sql/indices.sql`, junto com os das seções 12.2 e 15.3:
+
+| Índice | Atende |
+|---|---|
+| `idx_piap_reuniao_id` em `(reuniao_id)` | contagem de PIAPs de cada reunião |
+| `idx_plano_acao_reuniao_id` em `(reuniao_id) INCLUDE (concluido, status)` | planos de cada reunião, lidos só no índice (*index-only scan*), sem ir à tabela |
+| `idx_reuniao_planta_nivel_id` em `(planta_id, nivel, id)` | filtro por planta e nível, já na ordem de `id` |
+
+`reuniao_usuario` e `reuniao_pilar` já têm chave primária começando por `reuniao_id`, então não precisaram de índice.
+
+Medido com `EXPLAIN ANALYZE` da consulta, no banco carregado:
+
+| Consulta | Sem índices novos | Com índices |
+|---|---|---|
+| Página sem filtro | 7,0 ms | 0,13 ms |
+| `plantaId=7` | 6,7 ms | 0,12 ms |
+| `plantaId=1`, `N5`, noite | 7,1 ms | 0,20 ms |
+| `plantaId=9999` | 0,86 ms | 0,06 ms |
+
+Sem os índices, a leitura de PIAPs e planos varria a tabela inteira uma vez por reunião (12 varreduras); com eles, cada uma vira uma busca direta.
+
+- **Ressalva honesta:** com 20 mil reuniões, a tabela `reuniao` sozinha já é rápida pela chave primária. O índice `(planta_id, nivel, id)` só passa a ser escolhido pelo planejador quando o filtro é seletivo (planta rara, planta inexistente ou planta com nível). Foi testado também um índice só em `nivel`, mas o planejador nunca o escolheu nesse tamanho, então ele **não foi adotado**.
+- **Não foi criado índice para o turno:** o filtro usa `EXTRACT(HOUR FROM inicio)` e, com só três horários distintos no banco, não é seletivo.
+- **Teste:** a suíte com Postgres real confirma que os três índices existem e que PIAPs e planos por reunião, e a planta inexistente, não fazem `Seq Scan`.
+- **Mesma ressalva da seção 12.2:** o `schema.sql` entregue não foi alterado, e a API funciona sem os índices (só mais lenta).
+
+### 16.4 Detalhes de paridade encontrados
+
+- **`plantaId` maior que o inteiro de 32 bits.** O legado concatena o número no SQL e o Postgres compara sem erro, devolvendo `200` com lista vazia (`?plantaId=99999999999`). Com parâmetro tipado (`$1` como inteiro) o Postgres daria erro de faixa e a API responderia com falha. Para manter o `200` vazio, valores acima de 2.147.483.647 são reconhecidos antes de chegar ao banco e a resposta sai vazia, **sem consulta** (`consultas_sql` é `0`, contra `1` no legado). Há teste unitário, de integração e na comparação com o legado.
+- **`turno` com `ı`.** `turno=noıte` (i sem ponto) é ignorado pelo legado, pois o .NET não converte `ı` em `I`. A conversão compartilhada com a seção 15.4 foi movida para `src/common/texto/maiuscula-como-legado.ts` e é usada por `status` (PIAPs) e `turno`.
+- **Parâmetro repetido.** Em `plantaId` e `nivel` vira `400` (valor com vírgula). Em `turno` é ignorado, pelo mesmo motivo.
+
+### 16.5 Organização e validação
+
+- `src/reunioes/`: `filtro-planta.ts` e `filtro-turno.ts` (funções puras), `reunioes.repository.ts` (a consulta), `reuniao.mapper.ts`, `reunioes.service.ts`, `reunioes.controller.ts` (com a documentação OpenAPI) e os tipos.
+- `src/common/texto/`: `maiuscula-como-legado.ts` e `parametro-texto.ts` (une parâmetros repetidos com vírgula, como o .NET), reaproveitados pelas próximas rotas.
+- O filtro de nível reaproveita o de `escalonamentos`, que já aceitava `N1` a `N5` com as mesmas regras.
+- **Testes:** unitários para os filtros, mapper, repositório, service e controller; integração com banco simulado (contrato, consulta única e nomeada, filtros, `400`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 43 casos com a resposta capturada do legado (`test/fixtures/reunioes-legado.json`) e confere os planos de execução.
+- `consultas_sql` é medido por requisição (seção 14), e a consulta tem nome (`reunioes.listar`) para aparecer nas métricas e nos *traces*.
