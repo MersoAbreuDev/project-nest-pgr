@@ -3,17 +3,17 @@ const SINAL_NA_FRENTE = new RegExp(`^([+-]?)${CORPO}$`);
 const SINAL_ATRAS = new RegExp(String.raw`^${CORPO}[\t-\r ]*([+-])$`);
 const ENTRE_PARENTESES = new RegExp(String.raw`^\(${CORPO}\)$`);
 
-function ehEspaco(codigo: number): boolean {
-  return codigo === 32 || (codigo >= 9 && codigo <= 13);
+function ehEspaco(caractere: string): boolean {
+  return caractere === ' ' || (caractere >= '\t' && caractere <= '\r');
 }
 
 function aparar(texto: string): string {
   let inicio = 0;
   let fim = texto.length;
-  while (inicio < fim && ehEspaco(texto.charCodeAt(inicio))) {
+  while (inicio < fim && ehEspaco(texto.charAt(inicio))) {
     inicio++;
   }
-  while (fim > inicio && ehEspaco(texto.charCodeAt(fim - 1))) {
+  while (fim > inicio && ehEspaco(texto.charAt(fim - 1))) {
     fim--;
   }
   return texto.slice(inicio, fim);
