@@ -12,7 +12,7 @@ import { Telemetria } from './telemetria';
 export const CABECALHO_REQUEST_ID = 'x-request-id';
 export const ROTA_DESCONHECIDA = 'desconhecida';
 export const ROTA_HEALTH = '/health';
-export const ROTA_STATUS = '/status';
+export const PAGINAS_FORA_DO_HISTORICO = new Set(['/status', '/visualizar']);
 export const CAMINHO_CURINGA = '{*caminho}';
 
 function rotaDa(req: Request): string {
@@ -62,7 +62,7 @@ export class RequisicaoMiddleware implements NestMiddleware {
       consultas: contexto.consultas,
     });
 
-    if (rota !== ROTA_STATUS) {
+    if (!PAGINAS_FORA_DO_HISTORICO.has(rota)) {
       this.historico.registrar({ status: res.statusCode, duracaoMs });
     }
 

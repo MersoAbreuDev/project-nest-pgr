@@ -6,8 +6,12 @@ const OPCOES = {
   urlDocumentacao: '/docs',
   urlStatus: '/status',
   rotas: [
-    { caminho: '/api/piaps', descricao: 'PIAPs', link: true },
-    { caminho: '/api/dashboard/{plantaId}', descricao: 'Dashboard' },
+    { caminho: '/api/piaps', descricao: 'PIAPs', exemplo: '/api/piaps' },
+    {
+      caminho: '/api/dashboard/{plantaId}',
+      descricao: 'Dashboard',
+      exemplo: '/api/dashboard/2',
+    },
   ],
 };
 
@@ -33,14 +37,23 @@ describe('renderizarPaginaInicial', () => {
     expect(html).not.toContain('/docs-json');
   });
 
-  it('lista as rotas, com link so nas que podem ser abertas direto', () => {
+  it('cada rota abre a resposta formatada no visualizador', () => {
     const html = renderizarPaginaInicial(OPCOES);
 
     expect(html).toContain(
-      '<a class="rota" href="/api/piaps"><code>GET /api/piaps</code></a>',
+      '<a class="rota" href="/visualizar?rota=%2Fapi%2Fpiaps"><code>GET /api/piaps</code></a>',
     );
-    expect(html).toContain('<li><code>GET /api/dashboard/{plantaId}</code>');
-    expect(html).not.toContain('href="/api/dashboard/{plantaId}"');
+    expect(html).not.toContain('href="/api/piaps"');
+  });
+
+  it('rota com parametro abre um exemplo e mostra qual e', () => {
+    const html = renderizarPaginaInicial(OPCOES);
+
+    expect(html).toContain(
+      'href="/visualizar?rota=%2Fapi%2Fdashboard%2F2"><code>GET /api/dashboard/{plantaId}</code></a>',
+    );
+    expect(html).toContain('<small>exemplo: /api/dashboard/2</small>');
+    expect(html).not.toContain('<small>exemplo: /api/piaps</small>');
   });
 
   it('nao depende de nenhum recurso externo', () => {
@@ -56,13 +69,14 @@ describe('renderizarPaginaInicial', () => {
       subtitulo: '"a" & \'b\'',
       urlDocumentacao: '/d" onclick="x',
       urlStatus: '/s',
-      rotas: [{ caminho: '/r"><i>', descricao: '<u>', link: true }],
+      rotas: [{ caminho: '/r"><i>', descricao: '<u>', exemplo: '/e"<b>' }],
     });
 
     expect(html).toContain('<h1>&lt;b&gt;x&lt;/b&gt;</h1>');
     expect(html).toContain('&quot;a&quot; &amp; &#39;b&#39;');
     expect(html).toContain('href="/d&quot; onclick=&quot;x"');
-    expect(html).toContain('href="/r&quot;&gt;&lt;i&gt;"');
+    expect(html).toContain('<code>GET /r&quot;&gt;&lt;i&gt;</code>');
+    expect(html).toContain('<small>exemplo: /e&quot;&lt;b&gt;</small>');
     expect(html).toContain('<span>&lt;u&gt;</span>');
     expect(html).not.toContain('<i>');
   });

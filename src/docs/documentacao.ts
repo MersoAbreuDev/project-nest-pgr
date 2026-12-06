@@ -11,25 +11,35 @@ export const SUBTITULO_PAGINA_INICIAL =
   'Backend que substitui o CR Digital legado, com o mesmo contrato HTTP e consultas otimizadas ao PostgreSQL.';
 
 const ROTAS_DA_PAGINA_INICIAL = [
-  { caminho: '/health', descricao: 'Saúde da API e do banco', link: true },
+  {
+    caminho: '/health',
+    descricao: 'Saúde da API e do banco',
+    exemplo: '/health',
+  },
   {
     caminho: '/api/escalonamentos',
     descricao: 'Subida hierárquica entre níveis',
-    link: true,
+    exemplo: '/api/escalonamentos',
   },
-  { caminho: '/api/piaps', descricao: 'Problemas registrados', link: true },
+  {
+    caminho: '/api/piaps',
+    descricao: 'Problemas registrados',
+    exemplo: '/api/piaps',
+  },
   {
     caminho: '/api/reunioes',
     descricao: 'Reuniões por nível e planta',
-    link: true,
+    exemplo: '/api/reunioes',
   },
   {
     caminho: '/api/dashboard/{plantaId}',
     descricao: 'Indicadores diários da planta',
+    exemplo: '/api/dashboard/2',
   },
   {
     caminho: '/api/reunioes/{id}/resumo',
     descricao: 'Resumo completo de uma reunião',
+    exemplo: '/api/reunioes/5/resumo',
   },
 ];
 

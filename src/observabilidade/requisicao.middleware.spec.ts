@@ -192,16 +192,19 @@ describe('RequisicaoMiddleware', () => {
     });
   });
 
-  it('nao conta no historico a propria consulta da pagina de status', () => {
-    const { middleware, req, res, registrarHistorico, registrarRequisicao } =
-      criarCenario({ rota: '/status', status: 200 });
+  it.each(['/status', '/visualizar'])(
+    'nao conta no historico a pagina %s',
+    (rota) => {
+      const { middleware, req, res, registrarHistorico, registrarRequisicao } =
+        criarCenario({ rota, status: 200 });
 
-    middleware.use(req, res, jest.fn());
-    res.emit('finish');
+      middleware.use(req, res, jest.fn());
+      res.emit('finish');
 
-    expect(registrarHistorico).not.toHaveBeenCalled();
-    expect(registrarRequisicao).toHaveBeenCalledTimes(1);
-  });
+      expect(registrarHistorico).not.toHaveBeenCalled();
+      expect(registrarRequisicao).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('nao registra nada antes da resposta terminar', () => {
     const { middleware, req, res, registrarRequisicao, registrarHistorico } =

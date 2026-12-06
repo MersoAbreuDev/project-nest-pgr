@@ -83,7 +83,7 @@ describe('configurarDocumentacao', () => {
     expect(res.text).toContain(`href="/${CAMINHO_DOCUMENTACAO}"`);
     expect(res.text).toContain('href="/status"');
     expect(res.text).not.toContain(`href="/${CAMINHO_DOCUMENTO_JSON}"`);
-    expect(res.text).toContain('href="/health"');
+    expect(res.text).toContain('href="/visualizar?rota=%2Fhealth"');
   });
 
   it('a pagina inicial lista exatamente as rotas documentadas', async () => {

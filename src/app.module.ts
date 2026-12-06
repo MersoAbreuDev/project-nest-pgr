@@ -10,6 +10,7 @@ import { PiapsModule } from './piaps/piaps.module';
 import { ResumoReuniaoModule } from './resumo-reuniao/resumo-reuniao.module';
 import { ReunioesModule } from './reunioes/reunioes.module';
 import { StatusModule } from './status/status.module';
+import { VisualizadorModule } from './visualizador/visualizador.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { StatusModule } from './status/status.module';
     DashboardModule,
     ResumoReuniaoModule,
     StatusModule,
+    VisualizadorModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })
