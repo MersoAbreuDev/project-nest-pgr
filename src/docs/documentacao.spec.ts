@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { DashboardController } from '../dashboard/dashboard.controller';
+import { DashboardService } from '../dashboard/dashboard.service';
 import { EscalonamentosController } from '../escalonamentos/escalonamentos.controller';
 import { EscalonamentosService } from '../escalonamentos/escalonamentos.service';
 import { HealthController } from '../health/health.controller';
@@ -39,12 +41,14 @@ describe('configurarDocumentacao', () => {
         EscalonamentosController,
         PiapsController,
         ReunioesController,
+        DashboardController,
       ],
       providers: [
         { provide: HealthService, useValue: { check: jest.fn() } },
         { provide: EscalonamentosService, useValue: { listar: jest.fn() } },
         { provide: PiapsService, useValue: { listar: jest.fn() } },
         { provide: ReunioesService, useValue: { listar: jest.fn() } },
+        { provide: DashboardService, useValue: { obter: jest.fn() } },
       ],
     }).compile();
 
@@ -92,6 +96,7 @@ describe('configurarDocumentacao', () => {
       'Escalonamentos',
       'PIAPs',
       'Reuniões',
+      'Dashboard',
     ]);
   });
 
@@ -106,6 +111,7 @@ describe('configurarDocumentacao', () => {
         '/api/escalonamentos',
         '/api/piaps',
         '/api/reunioes',
+        '/api/dashboard/{plantaId}',
       ]),
     );
     for (const caminho of Object.values(res.body.paths)) {
@@ -182,6 +188,57 @@ describe('configurarDocumentacao', () => {
       expect.arrayContaining(['planta_nome', 'total_planos_abertos']),
     );
     expect(schemas.ErroFiltroReuniaoDto.required).toEqual(['erro']);
+  });
+
+  it('documenta o parametro de caminho, o filtro e as respostas de /api/dashboard/{plantaId}', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const operacao = res.body.paths['/api/dashboard/{plantaId}'].get;
+
+    expect(operacao.tags).toEqual(['Dashboard']);
+    expect(resumoDosParametros(operacao)).toEqual([
+      ['dias', 'query', false],
+      ['plantaId', 'path', true],
+    ]);
+    expect(Object.keys(operacao.responses)).toEqual([
+      '200',
+      '400',
+      '404',
+      '405',
+      '500',
+    ]);
+  });
+
+  it('descreve os schemas do dashboard com kpis aninhados e semaforo enumerado', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const schemas = res.body.components.schemas;
+
+    expect(Object.keys(schemas)).toEqual(
+      expect.arrayContaining([
+        'RespostaDashboard',
+        'PlantaDoDashboard',
+        'SnapshotDoDashboard',
+        'KpiDoSnapshot',
+      ]),
+    );
+    expect(schemas.RespostaDashboard.required).toEqual(
+      expect.arrayContaining([
+        'planta',
+        'tempo_ms',
+        'consultas_sql',
+        'snapshots',
+      ]),
+    );
+    expect(schemas.SnapshotDoDashboard.properties.kpis.type).toBe('array');
+    expect(schemas.KpiDoSnapshot.properties.override_valor.nullable).toBe(true);
+    expect(schemas.KpiDoSnapshot.properties.semaforo.enum).toEqual([
+      'VERDE',
+      'AMARELO',
+      'VERMELHO',
+    ]);
   });
 
   it('descreve os schemas de PIAPs com autor anulavel e listas aninhadas', async () => {

@@ -20,6 +20,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 14. [Observabilidade: aplicação preparada](#14-observabilidade-aplicação-preparada)
 15. [Rota `GET /api/piaps`](#15-rota-get-apipiaps)
 16. [Rota `GET /api/reunioes`](#16-rota-get-apireunioes)
+17. [Rota `GET /api/dashboard/:plantaId`](#17-rota-get-apidashboardplantaid)
 
 ---
 
@@ -159,7 +160,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 448 testes.
+- **Estado atual:** 100% nas quatro métricas, 638 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -196,7 +197,7 @@ Além da suíte automatizada, o comportamento é conferido **contra o legado em 
 | `GET /api/escalonamentos` | N+1 | **Implementada** (seção 12): uma consulta com `LEFT JOIN` |
 | `GET /api/piaps` | N+1 aninhado (44 a 49 consultas) | **Implementada** (seção 15): 3 consultas em lote |
 | `GET /api/reunioes` | N+1 (61 consultas) | **Implementada** (seção 16): 1 consulta com agregações laterais |
-| `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | Agregações (`COUNT … FILTER`, `GROUP BY`) em poucas consultas |
+| `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | **Implementada** (seção 17): 2 consultas, com leitura lateral das medições |
 | `GET /api/reunioes/:id/resumo` | N+1 e dependências cruzadas | Consultas em lote + montagem em memória |
 
 **Transversal:** índices nas colunas de filtro/junção, versionados em `sql/indices.sql` (confirmados com `EXPLAIN ANALYZE` antes e depois; para `/api/escalonamentos` há a medição na seção 12.2), e medição de consultas por requisição (contador por requisição, seção 14) para comprovar a melhora (de 20–96 consultas para um número pequeno e constante).
@@ -303,7 +304,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 448 testes no projeto, 100% de cobertura.
+- **Unitários:** 638 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -547,3 +548,59 @@ Sem os índices, a leitura de PIAPs e planos varria a tabela inteira uma vez por
 - O filtro de nível reaproveita o de `escalonamentos`, que já aceitava `N1` a `N5` com as mesmas regras.
 - **Testes:** unitários para os filtros, mapper, repositório, service e controller; integração com banco simulado (contrato, consulta única e nomeada, filtros, `400`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 43 casos com a resposta capturada do legado (`test/fixtures/reunioes-legado.json`) e confere os planos de execução.
 - `consultas_sql` é medido por requisição (seção 14), e a consulta tem nome (`reunioes.listar`) para aparecer nas métricas e nos *traces*.
+
+## 17. Rota `GET /api/dashboard/:plantaId`
+
+### 17.1 Contrato mantido
+
+Medido ao vivo contra o legado, com 41 requisições (planta válida, inexistente, ids malformados, `dias` válido, inválido e repetido, caminhos atípicos): **41 respostas idênticas**. Só `tempo_ms` e `consultas_sql` mudam, por serem medições. Os dados de borda (valores de override em formatos exóticos, metas ausentes, KPI sem JSON) foram comparados também com linhas temporárias inseridas no banco, depois removidas.
+
+- **`plantaId` no caminho:** só dígitos. Qualquer outra coisa é `400` com `{"erro":"ID de planta inválido"}`; planta que não existe é `404` com `{"erro":"Planta não encontrada"}`. O caminho é lido como o legado lê: barra final vira `400`, `/api/dashboard` sem id é `404` da rota, segmento extra depois do id é aceito e `%31` é decodificado para `1`.
+- **`dias`:** janela de 1 a 30; fora disso, inválido ou ausente vale **10**. É a quantidade de snapshots devolvidos (os mais recentes por `periodo`, desempate por `id`). Parâmetro repetido é juntado com vírgula, como no .NET, e portanto cai no padrão.
+- **Semáforo:** calculado por indicador a partir do valor e dos limites verde e amarelo da meta. `OEE` é "quanto maior, melhor"; os demais são "quanto menor, melhor".
+- **Tendência:** vem do JSON do KPI (`tendencia` ou `trend`) quando existe; sem JSON ou em branco, `ESTAVEL`; quando o campo não é texto, compara o OEE do snapshot com o do snapshot mais antigo seguinte, com tolerância de ±0,5.
+- **Valor e meta:** o valor de override é um texto convertido como o `double.TryParse(NumberStyles.Any, InvariantCulture)` do .NET, com nova tentativa trocando vírgulas por ponto. Isso inclui sinal à direita (`5-`), parênteses como negativo (`(3)`), expoente e vírgula como separador de milhar (`"4,49"` vira `449`). `Infinity` e `NaN` não são aceitos.
+- **Valores padrão para nulos:** zeros, `Desconhecido`, `%`, `DIA` e `SISTEMA`, como no legado.
+- **`405`** para métodos diferentes de `GET`.
+
+### 17.2 Desempenho: de ~96 consultas para 2
+
+O legado, para cada snapshot, consultava as medições do dia, cada indicador e cada meta em separado (96 consultas para 3 snapshots, 270 com `dias=30`).
+
+Agora são **duas consultas**: `dashboard.planta` (a planta) e `dashboard.snapshots`. Esta recorta primeiro os snapshots pedidos (`ORDER BY periodo DESC, id DESC LIMIT $2`) e depois lê, por `LEFT JOIN LATERAL`, no máximo 8 medições por snapshot, o indicador e a meta correspondente, tudo já ordenado. O mapper só agrupa as linhas.
+
+Mediana de chamadas pela rede local, contra o mesmo banco:
+
+| Chamada | Legado | Novo |
+|---|---|---|
+| `/api/dashboard/1` (10 snapshots) | 374 ms, 96 consultas | **2,8 ms**, 2 consultas |
+| `/api/dashboard/2?dias=3` | 134 ms, 33 consultas | **1,9 ms**, 2 consultas |
+| `/api/dashboard/2?dias=30` | 1.307 ms, 270 consultas | **3,9 ms**, 2 consultas |
+| `/api/dashboard/13` (inexistente) | 4,1 ms | **0,7 ms** |
+
+Sob carga (`autocannon`, 6 s, container local, 0 erros), no caso mais pesado (`dias=30`): 1.158 req/s com 10 conexões (p99 15 ms), 1.198 req/s com 50 (p99 61 ms) e 1.180 req/s com 200 (p99 198 ms). Com o padrão (`dias=10`) e 50 conexões: 2.329 req/s, p99 35 ms.
+
+### 17.3 Índices
+
+Em `sql/indices.sql`:
+
+| Índice | Atende |
+|---|---|
+| `idx_dashboard_snapshot_planta_periodo_id` em `(planta_id, periodo DESC, id DESC)` | os snapshots mais recentes da planta, já na ordem do `LIMIT` |
+| `idx_indicador_valor_planta_periodo_id` em `(planta_id, periodo, id)` | medições do dia do snapshot, em ordem de `id` |
+| `idx_meta_indicador_planta_indicador_periodo_id` em `(planta_id, indicador_id, periodo, id)` | meta do indicador na planta e período |
+
+Medido com `EXPLAIN ANALYZE` da consulta de snapshots: **69,7 ms sem os índices, 0,6 ms com eles**. A suíte com Postgres real confirma que os índices existem e que as leituras não fazem `Seq Scan`. Como nas seções anteriores, o `schema.sql` entregue não foi alterado.
+
+### 17.4 Divergências intencionais
+
+- **`plantaId` maior que o inteiro de 32 bits:** o legado devolvia `500` com a mensagem interna do banco. Aqui é `404` "Planta não encontrada", sem consulta.
+- **`Infinity` e `NaN` no override:** o legado aceitava `Infinity` e então falhava ao serializar (`500`). Aqui o texto é tratado como inválido e cai no valor padrão.
+- **Medições ordenadas por `id`:** o legado lia as medições sem `ORDER BY`, e a ordem dependia do plano do Postgres. Fixar por `id` torna a resposta determinística e coincide com a ordem observada.
+- **Não portado:** alertas e contadores globais em memória e a contagem de PIAPs abertos do dia (`ContarPiapsAbertosPlantaNoDia`), que não chegavam à resposta.
+
+### 17.5 Organização e validação
+
+- `src/dashboard/`: `filtro-planta-id.ts` e `filtro-dias.ts` (funções puras), `semaforo.ts`, `tendencia.ts`, `dashboard.repository.ts` (as duas consultas), `dashboard.mapper.ts`, `dashboard.service.ts`, `dashboard.controller.ts` (com a documentação OpenAPI) e os tipos.
+- `src/common/texto/numero-como-legado.ts`: conversão numérica compartilhada que emula o .NET.
+- **Testes:** unitários para cada módulo; integração com banco simulado (contrato, duas consultas nomeadas, `400`, `404`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 41 casos com a resposta capturada do legado (`test/fixtures/dashboard-legado.json`) e confere os planos de execução.

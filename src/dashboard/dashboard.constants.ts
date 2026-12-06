@@ -1,0 +1,11 @@
+export const LIMITE_PADRAO_SNAPSHOTS = 10;
+
+export const JANELA_MINIMA_DIAS = 1;
+
+export const JANELA_MAXIMA_DIAS = 30;
+
+export const LIMITE_MEDICOES_POR_SNAPSHOT = 8;
+
+export const MAIOR_ID_DE_PLANTA = 2147483647n;
+
+export const NOME_INDICADOR_MAIOR_MELHOR = 'OEE';
