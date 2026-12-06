@@ -148,15 +148,13 @@ describe('GET /api/dashboard/:plantaId (integracao, banco mockado)', () => {
     expect(res.body).toMatchObject({ planta: PLANTA, snapshots: [] });
   });
 
-  it('aceita barra final, id com zeros e segmento extra, como o legado', async () => {
-    for (const caminho of [
-      '/api/dashboard/2/',
-      '/api/dashboard/002',
-      '/api/dashboard/2/extra',
-      '/api/dashboard/%32',
-    ]) {
-      await request(app.getHttpServer()).get(caminho).expect(200);
-    }
+  it.each([
+    '/api/dashboard/2/',
+    '/api/dashboard/002',
+    '/api/dashboard/2/extra',
+    '/api/dashboard/%32',
+  ])('aceita %s, como o legado', async (caminho) => {
+    await request(app.getHttpServer()).get(caminho).expect(200);
   });
 
   describe('janela de dias', () => {

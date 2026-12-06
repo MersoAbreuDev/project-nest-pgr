@@ -59,24 +59,25 @@ describe('DashboardRepository', () => {
       expect(query.mock.calls[0][2]).toBe('dashboard.snapshots');
     });
 
-    it('recorta os snapshots mais recentes antes de buscar as medicoes', async () => {
-      const { repository, query } = criarRepository();
-
-      await repository.listarSnapshots(2, 10);
-
-      expect(sqlExecutado(query)).toContain(
+    it.each([
+      [
+        'recorta os snapshots mais recentes antes de buscar as medicoes',
         'WHERE planta_id = $1 ORDER BY periodo DESC, id DESC LIMIT $2',
-      );
-    });
-
-    it('limita a 8 medicoes por snapshot, em ordem de id', async () => {
+      ],
+      [
+        'limita a 8 medicoes por snapshot, em ordem de id',
+        'WHERE planta_id = s.planta_id AND periodo = s.periodo ORDER BY id ASC LIMIT 8',
+      ],
+      [
+        'ordena do snapshot mais recente para o mais antigo',
+        'ORDER BY s.periodo DESC, s.id DESC, v.id ASC',
+      ],
+    ])('%s', async (_descricao, trecho) => {
       const { repository, query } = criarRepository();
 
       await repository.listarSnapshots(2, 10);
 
-      expect(sqlExecutado(query)).toContain(
-        'WHERE planta_id = s.planta_id AND periodo = s.periodo ORDER BY id ASC LIMIT 8',
-      );
+      expect(sqlExecutado(query)).toContain(trecho);
     });
 
     it('busca a meta do periodo por medicao sem consulta por item', async () => {
@@ -88,16 +89,6 @@ describe('DashboardRepository', () => {
       expect(sql).toContain('FROM meta_indicador');
       expect(sql).toContain('indicador_id = v.indicador_id');
       expect(sql).toContain('LEFT JOIN indicador i ON i.id = v.indicador_id');
-    });
-
-    it('ordena do snapshot mais recente para o mais antigo', async () => {
-      const { repository, query } = criarRepository();
-
-      await repository.listarSnapshots(2, 10);
-
-      expect(sqlExecutado(query)).toContain(
-        'ORDER BY s.periodo DESC, s.id DESC, v.id ASC',
-      );
     });
 
     it('nunca coloca valores do usuario no texto da consulta', async () => {

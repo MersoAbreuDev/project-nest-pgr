@@ -1,8 +1,23 @@
 const CORPO = String.raw`(\d[\d,]*)?(?:\.(\d*))?(?:[eE]([+-]?\d+))?`;
-const SINAL_NA_FRENTE = new RegExp(String.raw`^([+-]?)${CORPO}$`);
+const SINAL_NA_FRENTE = new RegExp(`^([+-]?)${CORPO}$`);
 const SINAL_ATRAS = new RegExp(String.raw`^${CORPO}[\t-\r ]*([+-])$`);
 const ENTRE_PARENTESES = new RegExp(String.raw`^\(${CORPO}\)$`);
-const ESPACOS = /^[\t-\r ]+|[\t-\r ]+$/g;
+
+function ehEspaco(codigo: number): boolean {
+  return codigo === 32 || (codigo >= 9 && codigo <= 13);
+}
+
+function aparar(texto: string): string {
+  let inicio = 0;
+  let fim = texto.length;
+  while (inicio < fim && ehEspaco(texto.charCodeAt(inicio))) {
+    inicio++;
+  }
+  while (fim > inicio && ehEspaco(texto.charCodeAt(fim - 1))) {
+    fim--;
+  }
+  return texto.slice(inicio, fim);
+}
 
 function montar(inteira = '', fracao = '', expoente = ''): number | undefined {
   const digitos = inteira.replaceAll(',', '');
@@ -40,7 +55,7 @@ function interpretar(texto: string): number | undefined {
 }
 
 export function numeroComoLegado(texto: string | null): number | undefined {
-  const limpo = texto?.replace(ESPACOS, '') ?? '';
+  const limpo = aparar(texto ?? '');
   if (limpo === '') {
     return undefined;
   }
