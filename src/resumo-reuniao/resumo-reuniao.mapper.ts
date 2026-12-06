@@ -8,9 +8,13 @@ import {
   RespostaResumoReuniao,
 } from './resumo-reuniao.types';
 
+function comoInteiroDe32Bits(valor: number): number {
+  return Number(BigInt.asIntN(32, BigInt(valor)));
+}
+
 export function somarTempoDosPilares(pilares: PilarDaReuniao[]): number {
   return pilares.reduce(
-    (total, pilar) => (total + pilar.timer_segundos) | 0,
+    (total, pilar) => comoInteiroDe32Bits(total + pilar.timer_segundos),
     0,
   );
 }

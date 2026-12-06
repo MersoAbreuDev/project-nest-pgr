@@ -161,7 +161,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 756 testes.
+- **Estado atual:** 100% nas quatro métricas, 757 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -305,7 +305,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 756 testes no projeto, 100% de cobertura.
+- **Unitários:** 757 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -669,6 +669,7 @@ A nova rota ordena sempre de forma explícita e estável, independente de índic
 
 - **Maiúsculas e minúsculas nas rotas.** O legado compara o caminho de forma exata: `/API/PIAPS` ou `/Health` são `404`. O Express é insensível a maiúsculas por padrão e respondia `200`, divergindo em **todas** as rotas. Passei a criar o servidor com `case sensitive routing` (`src/common/roteamento.ts`, usado no `main.ts` e nos testes de integração), com teste de `404` para quatro variações. Isso exigiu declarar `express` como dependência direta no `package.json` (já estava instalado como dependência do Nest, na mesma versão do lockfile).
 - **Decodificação do id no dashboard.** A seção 17 decodificava qualquer escape no segmento do id, de modo que `/api/dashboard/%202` (espaço antes do 2) respondia `200`. O legado só decodifica caracteres não reservados e responde `400`. Corrigido com a mesma função `caminhoComoLegado`, e cinco casos novos entraram na comparação com o legado (`dashboard-legado.json`).
+- **Cabeçalho `X-Powered-By`** desligado (o legado não anuncia o framework, e o Sonar aponta a divulgação de versão).
 - **`.prettierignore`** com `test/fixtures`: o Prettier reformatava os JSON capturados do legado (um caso por linha), gerando diffs de milhares de linhas.
 
 ### 18.7 Divergências e ressalvas
