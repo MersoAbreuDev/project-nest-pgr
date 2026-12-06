@@ -1,0 +1,44 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: pgr-prometheus
+    type: prometheus
+    access: proxy
+    url: http://pgr-prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s
+
+  - name: Loki
+    uid: pgr-loki
+    type: loki
+    access: proxy
+    url: http://pgr-loki:3100
+    jsonData:
+      derivedFields:
+        - name: Trace
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: pgr-tempo
+          url: "$${__value.raw}"
+          urlDisplayLabel: Abrir rastreio
+
+  - name: Tempo
+    uid: pgr-tempo
+    type: tempo
+    access: proxy
+    url: http://pgr-tempo:3200
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: pgr-loki
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+        filterByTraceID: true
+        filterBySpanID: false
+        customQuery: true
+        query: '{service_name="pgr-api"} | trace_id=~".*$${__trace.traceId}"'
+      nodeGraph:
+        enabled: true
+      search:
+        hide: false

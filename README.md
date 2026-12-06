@@ -35,6 +35,8 @@ docker compose logs -f pgr-api
 
 - `LOG_LEVEL=debug` mostra tambem as sondas de `/health`.
 
+Em producao (`docker-compose.prod.yml`), a API envia os sinais para um coletor OpenTelemetry, que distribui para Prometheus (metricas), Loki (logs) e Tempo (rastreios). O Grafana mostra tudo, com login, no dashboard "CR Digital - API" e quatro alertas (latencia p95, erros 5xx, pool saturado e consultas por requisicao). A configuracao fica em `observabilidade/` e e provisionada na subida (detalhes na secao 22 de `DECISOES.md`).
+
 ## Variaveis de ambiente
 
 Todas sao opcionais. Os padroes sao os mesmos do legado, entao funcionam direto com o banco do `docker-compose.yml` da raiz do repositorio.
@@ -73,7 +75,8 @@ PORT=3300 PGR_DB_HOST=localhost PGR_DB_PORT=55432 npm run start:prod
 | Arquivo | Funcao |
 |---|---|
 | `docker-compose.yml` | Servico `pgr-postgres` (mesmo modelo fornecido no desafio) e servico `pgr-api` |
-| `docker-compose.prod.yml` | Producao: Postgres ajustado, carga automatica e API sem porta publicada (ver "Implantacao em VPS") |
+| `docker-compose.prod.yml` | Producao: Postgres ajustado, carga automatica, API sem porta publicada e stack de observabilidade (ver "Implantacao em VPS") |
+| `observabilidade/` | Configuracao do coletor OpenTelemetry, Prometheus, Loki, Tempo e Grafana (fontes de dados, dashboard e alertas) |
 | `Dockerfile.carga` | Imagem da carga de dados da producao (psql 16 e Node) |
 | `scripts/carga-container.sh` | Carga idempotente usada pela producao |
 | `scripts/tabelas-da-carga.txt` | Lista de tabelas e colunas da carga |
@@ -90,31 +93,39 @@ Os CSVs em `sql/dados/` sao gerados pela carga e nao sao versionados.
 
 A API esta no ar em `https://projectpgr-pgrstack-pz89vu-19a65e-168-231-92-86.sslip.io` (documentacao em `/docs`, status em `/status`, saude em `/health`), publicada por um painel Dokploy com Traefik e certificado Let's Encrypt.
 
-`docker-compose.prod.yml` sobe tres servicos:
+`docker-compose.prod.yml` sobe estes servicos:
 
 | Servico | Funcao |
 |---|---|
 | `pgr-postgres` | Postgres 16 com `shared_buffers`, `effective_cache_size`, `work_mem`, `random_page_cost=1.1` e `jit=off`; sem porta publicada |
 | `pgr-carga` | Roda uma vez por deploy: aplica o esquema, gera e carrega os dados so se o banco estiver vazio e sempre garante os indices |
 | `pgr-api` | Sobe depois que a carga termina; sem porta publicada (o proxy chega nela pela rede interna) |
+| `pgr-otel-collector` | Recebe logs, metricas e rastreios da API por OTLP e distribui para os tres servicos abaixo |
+| `pgr-prometheus` | Metricas, retencao de 15 dias |
+| `pgr-loki` | Logs, retencao de 7 dias |
+| `pgr-tempo` | Rastreios, retencao de 7 dias |
+| `pgr-grafana` | Dashboard e alertas, com login; unico servico de observabilidade publicado pelo proxy |
 
 Para reproduzir em qualquer maquina com Docker:
 
 ```bash
-PGR_DB_PASSWORD=troque-esta-senha docker compose -f docker-compose.prod.yml up -d --build
+PGR_DB_PASSWORD=troque-esta-senha GRAFANA_ADMIN_PASSWORD=troque-esta-tambem \
+  docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Para testar localmente, publique a porta com um arquivo de sobreposicao:
+Para testar localmente, publique as portas com um arquivo de sobreposicao:
 
 ```bash
-printf 'services:\n  pgr-api:\n    ports:\n      - "3390:3300"\n' > /tmp/porta.yml
-PGR_DB_PASSWORD=teste docker compose -f docker-compose.prod.yml -f /tmp/porta.yml up -d --build
+printf 'services:\n  pgr-api:\n    ports:\n      - "3390:3300"\n  pgr-grafana:\n    ports:\n      - "3400:3000"\n' > /tmp/porta.yml
+PGR_DB_PASSWORD=teste GRAFANA_ADMIN_PASSWORD=teste docker compose -f docker-compose.prod.yml -f /tmp/porta.yml up -d --build
 curl http://localhost:3390/health
 ```
 
-Variaveis (todas opcionais, exceto a senha): `PGR_DB_PASSWORD` (obrigatoria), `PG_SHARED_BUFFERS` (`256MB`), `PG_EFFECTIVE_CACHE_SIZE` (`768MB`), `PG_WORK_MEM` (`8MB`), `PGR_DB_POOL_MAX` (`20`) e `LOG_LEVEL` (`info`).
+O Grafana fica em `http://localhost:3400` (usuario `admin`, senha de `GRAFANA_ADMIN_PASSWORD`) e abre direto no dashboard "CR Digital - API". A senha so vale na primeira subida (criacao do volume `pgr_grafana_data`); depois, troque pela interface.
 
-No Dokploy: servico do tipo Compose, origem Git deste repositorio, caminho `./docker-compose.prod.yml`, variavel `PGR_DB_PASSWORD` na aba Environment e um dominio apontando para o servico `pgr-api`, porta `3300`. Depois de mudar dominios, e preciso fazer novo deploy.
+Variaveis (todas opcionais, exceto as senhas): `PGR_DB_PASSWORD` (obrigatoria), `GRAFANA_ADMIN_PASSWORD` (obrigatoria), `GRAFANA_ADMIN_USER` (`admin`), `GRAFANA_ROOT_URL` (endereco publico do Grafana, usado nos links que ele gera), `PG_SHARED_BUFFERS` (`256MB`), `PG_EFFECTIVE_CACHE_SIZE` (`768MB`), `PG_WORK_MEM` (`8MB`), `PGR_DB_POOL_MAX` (`20`), `LOG_LEVEL` (`info`), `PGR_AMBIENTE` (`producao`) e `OTEL_SDK_DISABLED` (`false`; `true` desliga o envio de telemetria).
+
+No Dokploy: servico do tipo Compose, origem Git deste repositorio, caminho `./docker-compose.prod.yml`, variaveis `PGR_DB_PASSWORD` e `GRAFANA_ADMIN_PASSWORD` na aba Environment, um dominio apontando para o servico `pgr-api`, porta `3300`, e outro para o servico `pgr-grafana`, porta `3000`. Depois de mudar dominios, e preciso fazer novo deploy.
 
 A carga e idempotente: novos deploys preservam os dados. Para recarregar do zero, apague o volume `pgr_postgres_data`.
 

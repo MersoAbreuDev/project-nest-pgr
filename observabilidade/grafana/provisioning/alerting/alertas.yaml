@@ -1,0 +1,135 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: pgr-api
+    folder: CR Digital
+    interval: 1m
+    rules:
+      - uid: pgr-latencia-p95
+        title: Latencia p95 acima de 500 ms
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidade: alta
+        annotations:
+          summary: "Rota {{ $labels.http_route }} com p95 de {{ humanize $values.A.Value }} ms"
+          description: 95% das requisicoes da rota deveriam responder em menos de 500 ms.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: pgr-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: histogram_quantile(0.95, sum by (le, http_route) (rate(pgr_http_request_duration_milliseconds_bucket[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [500]
+
+      - uid: pgr-erros-5xx
+        title: Erros de servidor acima de 5%
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidade: alta
+        annotations:
+          summary: "{{ humanizePercentage $values.A.Value }} das respostas com status 5xx"
+          description: Verifique os logs e os rastreios com erro no painel CR Digital - API.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: pgr-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(rate(pgr_http_request_duration_milliseconds_count{http_response_status_code=~"5.."}[5m])) / sum(rate(pgr_http_request_duration_milliseconds_count[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.05]
+
+      - uid: pgr-pool-saturado
+        title: Pool de conexoes saturado
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidade: media
+        annotations:
+          summary: "{{ $values.A.Value }} requisicoes esperando conexao do pool"
+          description: Requisicoes estao esperando conexao livre; considere aumentar PGR_DB_POOL_MAX ou investigar consultas lentas.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: pgr-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: max(pgr_db_pool_connections{state="waiting"})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+
+      - uid: pgr-consultas-por-requisicao
+        title: Consultas SQL por requisicao acima de 5 (possivel N+1)
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidade: media
+        annotations:
+          summary: "Rota {{ $labels.http_route }} com {{ humanize $values.A.Value }} consultas por requisicao"
+          description: Nenhuma rota deveria passar de 3 consultas; um aumento indica N+1 voltando.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: pgr-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum by (http_route) (rate(pgr_http_request_db_queries_sum[5m])) / sum by (http_route) (rate(pgr_http_request_db_queries_count[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
