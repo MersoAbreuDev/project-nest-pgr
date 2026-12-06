@@ -24,7 +24,7 @@ Com a aplicacao no ar, a raiz (`http://localhost:3300/`) mostra uma pagina inici
 
 ## Observabilidade
 
-A aplicacao ja emite logs, metricas e rastreamento no padrao OpenTelemetry (detalhes na secao 14 de `DECISOES.md`). A stack de coleta e visualizacao entra na etapa de implantacao.
+A aplicacao emite logs, metricas e rastreamento no padrao OpenTelemetry (detalhes na secao 14 de `DECISOES.md`). Com `OTEL_EXPORTER_OTLP_ENDPOINT` definido, envia os tres sinais por OTLP/HTTP para um coletor; sem ela, nada e enviado e os logs ficam so na saida padrao.
 
 - Toda resposta traz o cabecalho `x-request-id` (o cliente pode enviar o proprio).
 - Os logs saem em JSON na saida padrao, uma linha por requisicao, com rota, status, duracao e consultas SQL:
@@ -50,6 +50,11 @@ Todas sao opcionais. Os padroes sao os mesmos do legado, entao funcionam direto 
 | `PGR_DB_POOL_MAX` | `20` | Maximo de conexoes no pool |
 | `PGR_DB_CONNECTION_TIMEOUT_MS` | `3000` | Tempo maximo para obter conexao antes de falhar (ms) |
 | `LOG_LEVEL` | `info` | Nivel dos logs JSON: `fatal`, `error`, `warn`, `info`, `debug`, `trace` ou `silent` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | (vazio) | Endereco OTLP/HTTP do coletor (ex.: `http://pgr-otel-collector:4318`); vazio deixa a telemetria desligada |
+| `OTEL_SDK_DISABLED` | `false` | `true` desliga a telemetria mesmo com o endereco definido |
+| `OTEL_SERVICE_NAME` | `pgr-api` | Nome do servico nos sinais enviados |
+| `PGR_AMBIENTE` | `local` | Ambiente informado nos sinais (`deployment.environment.name`) |
+| `OTEL_METRIC_EXPORT_INTERVAL` | `15000` | Intervalo de envio das metricas (ms) |
 
 Valores vazios ou invalidos (ex.: `PORT=abc`) caem no padrao. Exemplo:
 

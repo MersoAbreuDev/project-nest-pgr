@@ -1,4 +1,10 @@
-import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import {
+  propagation,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { MetricData } from '@opentelemetry/sdk-metrics';
 import { criarContexto, executarComContexto } from './contexto-requisicao';
 import { OtelEmMemoria, ligarOtelEmMemoria } from './otel-teste';
@@ -34,6 +40,73 @@ describe('Telemetria', () => {
 
   afterEach(async () => {
     await otel.desligar();
+  });
+
+  describe('iniciarRequisicao', () => {
+    it('abre um span de servidor e o fecha com rota e status', () => {
+      const rastreio = telemetria.iniciarRequisicao('GET', '/api/piaps', {});
+
+      rastreio.concluir('/api/piaps', 200);
+
+      const [span] = otel.spans();
+      expect(span.name).toBe('GET /api/piaps');
+      expect(span.kind).toBe(SpanKind.SERVER);
+      expect(span.attributes).toEqual({
+        'http.request.method': 'GET',
+        'url.path': '/api/piaps',
+        'http.route': '/api/piaps',
+        'http.response.status_code': 200,
+      });
+      expect(span.status.code).toBe(SpanStatusCode.UNSET);
+    });
+
+    it('marca erro somente para status 5xx', () => {
+      telemetria
+        .iniciarRequisicao('GET', '/x', {})
+        .concluir('desconhecida', 404);
+      telemetria.iniciarRequisicao('GET', '/y', {}).concluir('/y', 500);
+
+      const [cliente, servidor] = otel.spans();
+      expect(cliente.status.code).toBe(SpanStatusCode.UNSET);
+      expect(servidor.status.code).toBe(SpanStatusCode.ERROR);
+    });
+
+    it('as consultas feitas dentro da requisicao viram filhas do span HTTP', async () => {
+      const rastreio = telemetria.iniciarRequisicao('GET', '/api/piaps', {});
+
+      const ativo = rastreio.executar(() => trace.getActiveSpan());
+      await rastreio.executar(() =>
+        telemetria.medirConsulta('piaps.listar', 'SELECT 1', async () => 1),
+      );
+      rastreio.concluir('/api/piaps', 200);
+
+      const consulta = otel.spans().find((s) => s.name === 'db piaps.listar');
+      const http = otel.spans().find((s) => s.name === 'GET /api/piaps');
+      expect(ativo?.spanContext().spanId).toBe(http?.spanContext().spanId);
+      expect(consulta?.parentSpanContext?.spanId).toBe(
+        http?.spanContext().spanId,
+      );
+    });
+
+    it('continua o rastreio recebido no cabecalho traceparent', () => {
+      propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+      try {
+        telemetria
+          .iniciarRequisicao('GET', '/health', {
+            traceparent:
+              '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+          })
+          .concluir('/health', 200);
+      } finally {
+        propagation.disable();
+      }
+
+      const [span] = otel.spans();
+      expect(span.spanContext().traceId).toBe(
+        '0af7651916cd43dd8448eb211c80319c',
+      );
+      expect(span.parentSpanContext?.spanId).toBe('b7ad6b7169203331');
+    });
   });
 
   describe('medirConsulta', () => {

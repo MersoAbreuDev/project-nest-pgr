@@ -21,8 +21,14 @@ function criarCenario(
 ) {
   const registrarRequisicao = jest.fn();
   const registrarHistorico = jest.fn();
+  const concluirRastreio = jest.fn();
+  const executarRastreio = jest.fn(<T>(funcao: () => T): T => funcao());
+  const iniciarRequisicao = jest.fn(() => ({
+    executar: executarRastreio,
+    concluir: concluirRastreio,
+  }));
   const middleware = new RequisicaoMiddleware(
-    { registrarRequisicao } as unknown as Telemetria,
+    { registrarRequisicao, iniciarRequisicao } as unknown as Telemetria,
     { registrar: registrarHistorico } as unknown as HistoricoStatus,
   );
 
@@ -38,7 +44,16 @@ function criarCenario(
     setHeader: jest.fn(),
   }) as unknown as Response;
 
-  return { middleware, req, res, registrarRequisicao, registrarHistorico };
+  return {
+    middleware,
+    req,
+    res,
+    registrarRequisicao,
+    registrarHistorico,
+    iniciarRequisicao,
+    executarRastreio,
+    concluirRastreio,
+  };
 }
 
 describe('RequisicaoMiddleware', () => {
@@ -205,6 +220,37 @@ describe('RequisicaoMiddleware', () => {
       expect(registrarRequisicao).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('abre o rastreio da requisicao com metodo, caminho e cabecalhos', () => {
+    const { middleware, req, res, iniciarRequisicao, executarRastreio } =
+      criarCenario({ cabecalhos: { traceparent: 'abc' } });
+    const next = jest.fn();
+
+    middleware.use(req, res, next as NextFunction);
+
+    expect(iniciarRequisicao).toHaveBeenCalledWith(
+      'GET',
+      '/api/escalonamentos',
+      { traceparent: 'abc' },
+    );
+    expect(executarRastreio).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('fecha o rastreio com a rota e o status depois de registrar o log', () => {
+    const { middleware, req, res, concluirRastreio, executarRastreio } =
+      criarCenario({ rota: '/api/piaps', status: 503 });
+
+    middleware.use(req, res, jest.fn());
+    expect(concluirRastreio).not.toHaveBeenCalled();
+    res.emit('finish');
+
+    expect(executarRastreio).toHaveBeenCalledTimes(2);
+    expect(concluirRastreio).toHaveBeenCalledWith('/api/piaps', 503);
+    expect(log.mock.invocationCallOrder[0]).toBeLessThan(
+      concluirRastreio.mock.invocationCallOrder[0],
+    );
+  });
 
   it('nao registra nada antes da resposta terminar', () => {
     const { middleware, req, res, registrarRequisicao, registrarHistorico } =

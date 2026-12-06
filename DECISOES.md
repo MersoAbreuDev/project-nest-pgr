@@ -164,7 +164,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 900 testes.
+- **Estado atual:** 100% nas quatro métricas, 933 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -308,7 +308,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 900 testes no projeto, 100% de cobertura.
+- **Unitários:** 933 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -346,7 +346,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ## 14. Observabilidade: aplicação preparada
 
-**Escopo desta etapa.** A aplicação já emite o que é necessário para observabilidade, de forma neutra em relação a fornecedor. **Ainda não estão incluídos** o SDK/exportador, o coletor e a stack de visualização (Grafana, Prometheus, Loki e Tempo): isso vem na etapa de implantação. Sem o SDK, as chamadas de métrica e rastreamento não fazem nada e não custam desempenho.
+**Escopo.** A aplicação emite o que é necessário para observabilidade, de forma neutra em relação a fornecedor, e envia logs, métricas e rastreamento por OTLP quando `OTEL_EXPORTER_OTLP_ENDPOINT` está definido (14.7). Sem essa variável, o SDK não é iniciado: as chamadas de métrica e rastreamento não fazem nada e não custam desempenho, e os logs continuam só na saída padrão.
 
 ### 14.1 Por que OpenTelemetry (API) e não uma ferramenta específica
 
@@ -364,6 +364,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 | Métrica | `pgr.db.query.duration` (ms) | Latência por consulta, identificada pelo nome (`escalonamentos.listar`) |
 | Métrica | `pgr.db.query.errors` | Consultas que falharam |
 | Métrica | `pgr.db.pool.connections` | Conexões do pool por estado (`total`, `idle`, `waiting`): `waiting > 0` indica pool saturado |
+| Span | `GET <rota>` | Um span de servidor por requisição, com método, rota, caminho e status (erro se 5xx); as consultas são filhas dele |
 | Span | `db <nome>` | Um span por consulta, com o texto SQL parametrizado, ligado ao `trace_id` do log |
 
 ### 14.3 Decisões
@@ -390,11 +391,21 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 - **Unitários:** contexto (inclusive isolamento entre requisições concorrentes), validação do request id, logger (formato, níveis, contexto, `Error`, correlação com `trace_id`), telemetria (span, atributos, erro, métricas) e *middleware*.
 - **Integração:** o `AppModule` real com o `pg` simulado e um SDK do OpenTelemetry **em memória**, verificando de ponta a ponta: cabeçalho `x-request-id`, log de acesso, span de banco, métricas HTTP e do pool, 8 requisições em paralelo e ausência de valores sensíveis. Esse teste encontrou, por exemplo, que o Express devolvia o curinga do próprio *middleware* como rota das páginas inexistentes, o que poluiria as métricas.
 
-### 14.6 O que falta (etapa de implantação)
+### 14.6 O que falta
 
-- *Bootstrap* do SDK (traces e métricas via OTLP) ligado por variáveis `OTEL_*`, desligado por padrão.
 - Coletor, Prometheus, Loki, Tempo e Grafana no `docker compose` da VPS, com *dashboards* e alertas básicos (latência p95, taxa de erro, `consultas por requisição`, pool saturado).
 - Endpoint de *readiness* separado do `/health` (o `/health` atual, por contrato do legado, já consulta o banco).
+
+### 14.7 SDK e envio por OTLP
+
+- **Ligado por variável, desligado por padrão.** `OTEL_EXPORTER_OTLP_ENDPOINT` (por exemplo `http://pgr-otel-collector:4318`) liga o SDK; `OTEL_SDK_DISABLED=true` desliga mesmo com o endpoint. Opcionais: `OTEL_SERVICE_NAME` (padrão `pgr-api`), `PGR_AMBIENTE` (padrão `local`) e `OTEL_METRIC_EXPORT_INTERVAL` (padrão 15 s). Testes e desenvolvimento local continuam sem SDK.
+- **Iniciado antes do Nest.** A API de métricas do OpenTelemetry não tem *proxy*: um medidor criado antes de registrar o provedor fica sem efeito para sempre. Como a `Telemetria` cria os instrumentos na construção, `main.ts` liga o SDK antes de `NestFactory.create`.
+- **Pacotes mínimos, sem instrumentação automática.** Provedores de rastreamento, métricas e logs com exportadores OTLP/HTTP (JSON), propagação W3C (`traceparent`) e contexto por `AsyncLocalStorage`. O span HTTP é criado pelo próprio *middleware* (já existente), não pelos pacotes de instrumentação automática: menos dependências, nada de *monkey patching* e controle sobre a cardinalidade (o nome do span usa o padrão da rota; páginas inexistentes viram `desconhecida`).
+- **Rastreio contínuo entre serviços.** Se a requisição chega com `traceparent`, o span HTTP continua aquele rastreio; as consultas viram filhas do span HTTP.
+- **Logs por OTLP, sem ler os logs do Docker.** A VPS é compartilhada: coletar os arquivos de log do Docker exigiria montar o diretório de todos os contêineres do servidor, inclusive de outros projetos. Em vez disso, o `pino` escreve em dois destinos: a saída padrão (como antes) e um destino que converte cada linha em registro do OpenTelemetry, com nível, mensagem, atributos e o `trace_id`/`span_id` da linha. É isso que liga log e rastreio no Grafana.
+- **Versões.** A API segue em `~1.9`; os pacotes do SDK estão na linha 2.12 e os exportadores na 0.223, a última compatível com essa API (as versões 0.300+ exigem a API 1.10).
+- **Encerramento.** No desligamento da aplicação, os provedores descarregam o que está em memória antes de sair (`DesligamentoTelemetria`).
+- **Como foi verificado.** Além dos testes unitários (exportadores simulados), a aplicação compilada foi ligada a um receptor OTLP local: chegaram o span `GET /api/piaps` com as três consultas como filhas, o rastreio continuado a partir de um `traceparent` enviado na requisição, as quatro métricas `pgr.*` e os logs com o `traceId`.
 
 ## 15. Rota `GET /api/piaps`
 

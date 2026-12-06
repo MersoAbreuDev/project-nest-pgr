@@ -2,6 +2,7 @@ import {
   loadDatabaseConfig,
   loadLogConfig,
   loadServerPort,
+  loadTelemetriaConfig,
 } from './app.config';
 
 describe('app.config', () => {
@@ -137,6 +138,74 @@ describe('app.config', () => {
           process.env.LOG_LEVEL = original;
         }
       }
+    });
+  });
+
+  describe('loadTelemetriaConfig', () => {
+    it('le do ambiente do processo por padrao', () => {
+      const anterior = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+      process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://coletor:4318';
+      try {
+        expect(loadTelemetriaConfig()?.endpoint).toBe('http://coletor:4318');
+      } finally {
+        if (anterior === undefined) {
+          delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+        } else {
+          process.env.OTEL_EXPORTER_OTLP_ENDPOINT = anterior;
+        }
+      }
+    });
+
+    it('fica desligada sem endpoint OTLP', () => {
+      expect(loadTelemetriaConfig({})).toBeNull();
+      expect(
+        loadTelemetriaConfig({ OTEL_EXPORTER_OTLP_ENDPOINT: '  ' }),
+      ).toBeNull();
+      expect(
+        loadTelemetriaConfig({ OTEL_EXPORTER_OTLP_ENDPOINT: '///' }),
+      ).toBeNull();
+    });
+
+    it.each(['true', 'TRUE', ' true '])(
+      'fica desligada com OTEL_SDK_DISABLED=%p mesmo com endpoint',
+      (valor) => {
+        expect(
+          loadTelemetriaConfig({
+            OTEL_EXPORTER_OTLP_ENDPOINT: 'http://coletor:4318',
+            OTEL_SDK_DISABLED: valor,
+          }),
+        ).toBeNull();
+      },
+    );
+
+    it('usa os padroes quando so o endpoint e informado, sem barra final', () => {
+      expect(
+        loadTelemetriaConfig({
+          OTEL_EXPORTER_OTLP_ENDPOINT: ' http://coletor:4318// ',
+          OTEL_SDK_DISABLED: 'false',
+        }),
+      ).toEqual({
+        endpoint: 'http://coletor:4318',
+        servico: 'pgr-api',
+        ambiente: 'local',
+        intervaloMetricasMs: 15000,
+      });
+    });
+
+    it('aceita nome do servico, ambiente e intervalo das metricas', () => {
+      expect(
+        loadTelemetriaConfig({
+          OTEL_EXPORTER_OTLP_ENDPOINT: 'http://coletor:4318',
+          OTEL_SERVICE_NAME: 'pgr-api-vps',
+          PGR_AMBIENTE: 'producao',
+          OTEL_METRIC_EXPORT_INTERVAL: '30000',
+        }),
+      ).toEqual({
+        endpoint: 'http://coletor:4318',
+        servico: 'pgr-api-vps',
+        ambiente: 'producao',
+        intervaloMetricasMs: 30000,
+      });
     });
   });
 });
