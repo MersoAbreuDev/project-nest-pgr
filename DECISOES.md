@@ -22,6 +22,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 16. [Rota `GET /api/reunioes`](#16-rota-get-apireunioes)
 17. [Rota `GET /api/dashboard/:plantaId`](#17-rota-get-apidashboardplantaid)
 18. [Rota `GET /api/reunioes/:id/resumo`](#18-rota-get-apireunioesidresumo)
+19. [Implantação em VPS](#19-implantação-em-vps)
 
 ---
 
@@ -686,3 +687,46 @@ A nova rota ordena sempre de forma explícita e estável, independente de índic
 - `src/resumo-reuniao/`: `filtro-reuniao-id.ts` (lê o caminho), `semaforo-resumo.ts`, `resumo-reuniao.repository.ts` (a consulta), `resumo-reuniao.mapper.ts`, `resumo-reuniao.service.ts`, `resumo-reuniao.controller.ts` e os tipos (que também alimentam o OpenAPI). O controller tem a rota documentada `:id/resumo` e uma rota `{*caminho}` oculta da documentação, que reproduz os caminhos atípicos aceitos pelo legado.
 - `src/common/texto/caminho-como-legado.ts`: decodificação e leitura de segmentos, compartilhada com o dashboard.
 - **Testes:** unitários para cada módulo; integração com banco simulado (contrato, consulta única e nomeada, indicadores com override, itens aninhados, várias formas de caminho, `400`, `404`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 65 casos com a resposta capturada do legado (`test/fixtures/resumo-reuniao-legado.json`) e confere os índices e planos de execução.
+
+---
+
+## 19. Implantação em VPS
+
+A API está publicada em `https://projectpgr-pgrstack-pz89vu-19a65e-168-231-92-86.sslip.io`, em um servidor com painel Dokploy (Traefik como proxy, Let's Encrypt para o certificado). O servidor é compartilhado com outros projetos, então a stack usa limites conservadores.
+
+### 19.1 Compose de produção
+
+- **Arquivo separado** (`docker-compose.prod.yml`): o `docker-compose.yml` continua sendo o do desafio, com senha fixa e porta do banco publicada. O de produção exige `PGR_DB_PASSWORD` (falha cedo se faltar), não publica porta nenhuma e deixa o proxy chegar à API pela rede interna.
+- **Carga automática e idempotente** (`pgr-carga`): na primeira subida o banco está vazio, então o serviço aplica o esquema, gera os dados com a mesma semente do desafio (`20261130`) e carrega os CSVs. Nos deploys seguintes detecta que já há dados e só garante os índices (`CREATE INDEX IF NOT EXISTS`). A API só sobe depois que a carga termina (`service_completed_successfully`), então nunca atende contra um banco incompleto.
+- **Mesma lista de tabelas** em `scripts/tabelas-da-carga.txt`, lida pela carga do contêiner.
+- **Base da imagem de carga:** `postgres:16-alpine` com Node. A primeira versão usava `node:22-alpine` e instalava `postgresql16-client`, que não existe nas versões recentes do Alpine; o build quebrou na VPS e passou a depender de uma versão que muda sozinha. O cliente `psql` vem agora da mesma imagem do banco, sem desencontro de versão.
+
+### 19.2 O que a máquina muda no desempenho
+
+O ganho de 27–29 consultas para 1 não depende do servidor. O que depende:
+
+- **Banco na mesma máquina.** Cada consulta custa uma ida e volta; na rede interna do Docker é desprezível. Com banco remoto, o legado (27–29 idas e voltas) sofreria muito mais que a API nova.
+- **Ajustes do Postgres** (`postgres -c ...`): `shared_buffers=256MB`, `effective_cache_size=768MB` e `work_mem=8MB` (por padrão, ajustáveis por variável); `random_page_cost=1.1` (disco SSD, o padrão 4 favorece varredura sequencial); `jit=off` (a compilação JIT custa dezenas de milissegundos e não compensa em consultas curtas de API); `max_connections=100`, com o pool da API em 20.
+- **Memória.** A base tem cerca de 424 mil linhas e cabe em cache; depois da primeira leitura as consultas não tocam o disco.
+
+### 19.3 Medição na VPS
+
+40 requisições sequenciais por rota, contra a URL pública. "Servidor" é o `tempo_ms` devolvido pela própria API; "total" inclui a rede até o servidor e o TLS.
+
+| Rota | Consultas | Servidor p50 / p95 | Total p50 |
+|---|---|---|---|
+| `/api/reunioes/5/resumo` | 1 | 6 ms / 10 ms | 89 ms |
+| `/api/dashboard/2` | 2 | 5 ms / 7 ms | 100 ms |
+| `/api/piaps` | 3 | 5 ms / 7 ms | 85 ms |
+| `/api/escalonamentos` | 1 | 3 ms / 5 ms | 86 ms |
+| `/api/reunioes` | 1 | 4 ms / 6 ms | 88 ms |
+
+Cerca de 80 ms do total é a rede entre o computador de medição e a VPS (não é da aplicação). O tempo de servidor fica na mesma ordem de grandeza da medição local (2,7–3,5 ms no `resumo`), com uma pequena diferença esperada pelo processador compartilhado. Não foi feito teste de carga na VPS, porque ela atende outros projetos em produção.
+
+As respostas da VPS foram comparadas com as da instância local (dados gerados pela mesma semente): `/api/escalonamentos`, `/api/reunioes`, `/api/piaps`, `/api/dashboard/2`, `/api/reunioes/5/resumo` e `/docs-json` são idênticas (descontando `tempo_ms`).
+
+### 19.4 Ressalvas
+
+- **Domínio.** Foi usado um nome `sslip.io`, que resolve para o IP da VPS sem configurar DNS, com certificado Let's Encrypt válido. Para um nome próprio basta trocar o domínio no Dokploy e fazer novo deploy.
+- **Senha do banco** fica só na aba Environment do Dokploy, não no repositório.
+- **Observabilidade** (coletor, Prometheus, Loki, Tempo e Grafana) continua pendente (seção 14).
