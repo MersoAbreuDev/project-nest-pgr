@@ -39,5 +39,10 @@
   "planta_inexistente": {"caminho":"/api/dashboard/13","status":404,"corpo":{"erro":"Planta não encontrada"}},
   "planta_zero": {"caminho":"/api/dashboard/0","status":404,"igual_a":"planta_inexistente"},
   "sem_planta_e_sem_barra": {"caminho":"/api/dashboard","status":404,"corpo":{"erro":"Rota não encontrada","caminho":"/api/dashboard"}},
-  "parametro_desconhecido_ignorado": {"caminho":"/api/dashboard/5?foo=bar","status":200,"igual_a":"planta_5"}
+  "parametro_desconhecido_ignorado": {"caminho":"/api/dashboard/5?foo=bar","status":200,"igual_a":"planta_5"},
+  "planta_com_espaco_antes": {"caminho":"/api/dashboard/%202","status":400,"corpo":{"erro":"ID de planta inválido"}},
+  "planta_com_espacos_nas_pontas": {"caminho":"/api/dashboard/%202%20","status":400,"igual_a":"planta_com_espaco_antes"},
+  "planta_codificada": {"caminho":"/api/dashboard/%32","status":200,"igual_a":"planta_2"},
+  "planta_com_espacos_e_digito": {"caminho":"/api/dashboard/%20%202%20","status":400,"igual_a":"planta_com_espaco_antes"},
+  "planta_com_barra_codificada": {"caminho":"/api/dashboard/2%2F3","status":400,"igual_a":"planta_com_espaco_antes"}
 }

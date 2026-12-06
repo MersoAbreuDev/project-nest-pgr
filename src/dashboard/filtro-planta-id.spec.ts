@@ -8,7 +8,6 @@ describe('interpretarPlantaIdDoCaminho', () => {
     ['/api/dashboard/0', 0],
     ['/api/dashboard/2147483647', 2147483647],
     ['/api/dashboard/%31', 1],
-    ['/api/dashboard/%20%202%20', 2],
     ['/api/dashboard/4/extra', 4],
     ['/api/dashboard//4', 4],
   ])('le o id de %s como %d', (caminho, plantaId) => {
@@ -26,6 +25,7 @@ describe('interpretarPlantaIdDoCaminho', () => {
     '/api/dashboard/+1',
     '/api/dashboard/1.5',
     '/api/dashboard/%20',
+    '/api/dashboard/%20%202%20',
     '/api/dashboard/1%2F2',
     '/api/dashboard/%ZZ',
     '/api/dashboard/%EF%BC%91',
