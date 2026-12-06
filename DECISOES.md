@@ -164,7 +164,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 899 testes.
+- **Estado atual:** 100% nas quatro métricas, 900 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -308,7 +308,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 899 testes no projeto, 100% de cobertura.
+- **Unitários:** 900 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -772,6 +772,6 @@ Os links das rotas na página inicial abriam o JSON cru, numa linha só. Agora a
 - **O contrato das rotas não muda.** A alternativa seria a própria rota devolver HTML quando o navegador pede (`Accept: text/html`), mas isso muda a resposta da API conforme o cliente e quebraria a paridade com o legado, que sempre devolve JSON. O visualizador é uma página à parte; `/api/...` e `/health` continuam devolvendo exatamente o mesmo JSON.
 - **Consulta real, pela própria API.** O servidor chama a rota em `127.0.0.1`, na porta em que a requisição chegou, e mostra a resposta como ela é, inclusive erros (`404`, `400`). Assim a página reflete o comportamento real, sem duplicar regras de negócio, e funciona para qualquer rota nova sem código extra.
 - **Só rotas da API.** A rota precisa começar com `/api` ou `/health`, sem esquema, host ou fragmento, com até 512 caracteres. Como o destino é sempre `127.0.0.1` e a porta da própria aplicação, não há como usar a página para chamar outro servidor. Rota inválida responde `400` com mensagem em português; falha na consulta responde `502` com aviso amigável. Limite de 10 s por consulta.
-- **Formatação no servidor, sem JavaScript.** O JSON é indentado e colorido no servidor (chaves, textos, números e literais), sempre escapado; respostas acima de 1 MB não são formatadas (a página indica o link do JSON bruto). Como as demais páginas, não carrega nada de fora.
+- **Formatação no servidor, sem JavaScript.** O JSON é indentado e colorido no servidor (chaves, textos, números e literais), sempre escapado. A formatação percorre o valor já interpretado, sem expressão regular sobre o texto, e um teste garante que o resultado, sem as cores, é idêntico ao `JSON.stringify` indentado; respostas acima de 1 MB não são formatadas (a página indica o link do JSON bruto). Como as demais páginas, não carrega nada de fora.
 - **Fora das contagens e do OpenAPI.** A consulta interna aparece normalmente no histórico do `/status` (é uma chamada real à rota), mas a página `/visualizar` em si não conta, para não dobrar a contagem. Não faz parte do contrato da API (`@ApiExcludeController`); métodos diferentes de GET respondem `405`.
 - **Onde fica:** `src/visualizador/`.

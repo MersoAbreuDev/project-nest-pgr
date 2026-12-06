@@ -33,7 +33,7 @@ describe('validarRota', () => {
     '/visualizar?rota=/api/piaps',
     '/healthz',
     '/apis',
-    'http://exemplo.com/api',
+    'https://exemplo.com/api',
     '//exemplo.com/api',
     '/api/piaps#ancora',
     '/api/com espaco',

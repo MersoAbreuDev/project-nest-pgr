@@ -69,7 +69,7 @@ describe('Visualizador de respostas (integracao)', () => {
   it('recusa rota fora da API com 400 e mensagem amigavel', async () => {
     const res = await request(app.getHttpServer())
       .get('/visualizar')
-      .query({ rota: 'http://exemplo.com/' })
+      .query({ rota: 'https://exemplo.com/' })
       .expect(400);
 
     expect(res.headers['content-type']).toMatch(/text\/html/);

@@ -1,35 +1,53 @@
 import { escaparHtml } from '../common/texto/escapar-html';
 
-const TOKEN_JSON =
-  /("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+const RECUO = '  ';
 
-function classeDoToken(token: RegExpMatchArray): string {
-  if (token[1] !== undefined) {
-    return 'texto';
+const CLASSE_POR_TIPO: Record<string, string> = {
+  string: 'texto',
+  number: 'numero',
+};
+
+function primitivo(valor: unknown): string {
+  const classe = CLASSE_POR_TIPO[typeof valor] ?? 'literal';
+  const texto = escaparHtml(JSON.stringify(valor));
+  return `<span class="${classe}">${texto}</span>`;
+}
+
+function chave(nome: string): string {
+  const texto = escaparHtml(JSON.stringify(nome));
+  return `<span class="chave">${texto}</span>`;
+}
+
+function bloco(
+  abre: string,
+  fecha: string,
+  itens: string[],
+  nivel: number,
+): string {
+  if (itens.length === 0) {
+    return `${abre}${fecha}`;
   }
-  return /^[tfn]/.test(token[0]) ? 'literal' : 'numero';
+  const recuoInterno = RECUO.repeat(nivel + 1);
+  const linhas = itens.map((item) => `${recuoInterno}${item}`);
+  const conteudo = linhas.join(',\n');
+  const recuoExterno = RECUO.repeat(nivel);
+  return `${abre}\n${conteudo}\n${recuoExterno}${fecha}`;
+}
+
+function destacar(valor: unknown, nivel: number): string {
+  if (Array.isArray(valor)) {
+    const itens = valor.map((item) => destacar(item, nivel + 1));
+    return bloco('[', ']', itens, nivel);
+  }
+  if (valor !== null && typeof valor === 'object') {
+    const itens = Object.entries(valor).map(
+      ([nome, item]) => `${chave(nome)}: ${destacar(item, nivel + 1)}`,
+    );
+    return bloco('{', '}', itens, nivel);
+  }
+  return primitivo(valor);
 }
 
 export function destacarJson(valor: unknown): string {
-  const texto = JSON.stringify(valor, null, 2);
-  const partes: string[] = [];
-  let posicao = 0;
-
-  for (const token of texto.matchAll(TOKEN_JSON)) {
-    const inicio = token.index;
-    partes.push(escaparHtml(texto.slice(posicao, inicio)));
-    if (token[2] === undefined) {
-      partes.push(
-        `<span class="${classeDoToken(token)}">${escaparHtml(token[0])}</span>`,
-      );
-    } else {
-      partes.push(
-        `<span class="chave">${escaparHtml(token[1])}</span>${escaparHtml(token[2])}`,
-      );
-    }
-    posicao = inicio + token[0].length;
-  }
-
-  partes.push(escaparHtml(texto.slice(posicao)));
-  return partes.join('');
+  return destacar(valor, 0);
 }

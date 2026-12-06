@@ -46,6 +46,21 @@ describe('destacarJson', () => {
     );
   });
 
+  it('produz o mesmo texto do JSON indentado, inclusive listas e objetos vazios', () => {
+    const valor = {
+      vazio: [],
+      objeto: {},
+      lista: [1, [2, { a: 'b' }]],
+      aninhado: { x: { y: null } },
+    };
+
+    const semCores = destacarJson(valor)
+      .replaceAll(/<[^>]+>/g, '')
+      .replaceAll('&quot;', '"');
+
+    expect(semCores).toBe(JSON.stringify(valor, null, 2));
+  });
+
   it('escapa HTML vindo dos dados', () => {
     const html = destacarJson({ '<b>': '<script>alert(1)</script>' });
 
