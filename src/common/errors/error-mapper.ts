@@ -1,5 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { classifyDatabaseError, DatabaseErrorKind } from './database-error';
+import { caminhoDeRotaComoLegado } from '../texto/caminho-como-legado';
 import { detalheParaStatus, tituloParaStatus } from './error-messages';
 import type {
   ErroDeDominio,
@@ -80,7 +81,10 @@ function mapStatus(
   if (status === 404) {
     return {
       status: 404,
-      body: { erro: 'Rota não encontrada', caminho: request.path },
+      body: {
+        erro: 'Rota não encontrada',
+        caminho: caminhoDeRotaComoLegado(request.originalUrl ?? request.path),
+      },
     };
   }
 

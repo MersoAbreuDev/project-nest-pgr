@@ -44,5 +44,10 @@
   "planta_com_espacos_nas_pontas": {"caminho":"/api/dashboard/%202%20","status":400,"igual_a":"planta_com_espaco_antes"},
   "planta_codificada": {"caminho":"/api/dashboard/%32","status":200,"igual_a":"planta_2"},
   "planta_com_espacos_e_digito": {"caminho":"/api/dashboard/%20%202%20","status":400,"igual_a":"planta_com_espaco_antes"},
-  "planta_com_barra_codificada": {"caminho":"/api/dashboard/2%2F3","status":400,"igual_a":"planta_com_espaco_antes"}
+  "planta_com_barra_codificada": {"caminho":"/api/dashboard/2%2F3","status":400,"igual_a":"planta_com_espaco_antes"},
+  "escape_malformado": {"caminho":"/api/dashboard/%ZZ","status":400,"corpo":{"erro":"ID de planta inválido"}},
+  "porcentagem_solta": {"caminho":"/api/dashboard/%","status":400,"corpo":{"erro":"ID de planta inválido"}},
+  "porcentagem_apos_digito": {"caminho":"/api/dashboard/2%ZZ","status":400,"corpo":{"erro":"ID de planta inválido"}},
+  "utf8_invalido": {"caminho":"/api/dashboard/%C3%28","status":400,"corpo":{"erro":"ID de planta inválido"}},
+  "utf8_incompleto": {"caminho":"/api/dashboard/%E0%A4%A","status":400,"corpo":{"erro":"ID de planta inválido"}}
 }

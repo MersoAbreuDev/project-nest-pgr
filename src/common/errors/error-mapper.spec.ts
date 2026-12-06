@@ -65,6 +65,19 @@ describe('mapException', () => {
       );
     });
 
+    it('mostra o caminho da rota inexistente como o legado, a partir da URL original', () => {
+      const request = {
+        method: 'GET',
+        path: '/api/%25ZZ',
+        originalUrl: '/api/%75%2f%ZZ?q=%ZZ',
+      };
+
+      expect(mapException(new NotFoundException(), request)).toEqual({
+        status: 404,
+        body: { erro: 'Rota não encontrada', caminho: '/api/u%2F%25ZZ' },
+      });
+    });
+
     it('metodo diferente de GET vira 405 mesmo quando a rota nao existe', () => {
       const request = { method: 'DELETE', path: '/qualquer' };
 
