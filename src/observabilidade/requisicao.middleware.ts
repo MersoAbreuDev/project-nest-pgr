@@ -5,12 +5,14 @@ import {
   criarContexto,
   executarComContexto,
 } from './contexto-requisicao';
+import { HistoricoStatus } from '../status/historico-status';
 import { resolverRequestId } from './request-id';
 import { Telemetria } from './telemetria';
 
 export const CABECALHO_REQUEST_ID = 'x-request-id';
 export const ROTA_DESCONHECIDA = 'desconhecida';
 export const ROTA_HEALTH = '/health';
+export const ROTA_STATUS = '/status';
 export const CAMINHO_CURINGA = '{*caminho}';
 
 function rotaDa(req: Request): string {
@@ -24,7 +26,10 @@ function rotaDa(req: Request): string {
 export class RequisicaoMiddleware implements NestMiddleware {
   private readonly logger = new Logger('Http');
 
-  constructor(private readonly telemetria: Telemetria) {}
+  constructor(
+    private readonly telemetria: Telemetria,
+    private readonly historico: HistoricoStatus,
+  ) {}
 
   use(req: Request, res: Response, next: NextFunction): void {
     const requestId = resolverRequestId(req.headers[CABECALHO_REQUEST_ID]);
@@ -56,6 +61,10 @@ export class RequisicaoMiddleware implements NestMiddleware {
       duracaoMs,
       consultas: contexto.consultas,
     });
+
+    if (rota !== ROTA_STATUS) {
+      this.historico.registrar({ status: res.statusCode, duracaoMs });
+    }
 
     const sondaSaudavel = rota === ROTA_HEALTH && res.statusCode < 400;
     const escrever = sondaSaudavel ? 'debug' : 'log';

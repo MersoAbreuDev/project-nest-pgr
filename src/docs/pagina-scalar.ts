@@ -1,3 +1,5 @@
+import { escaparHtml } from '../common/texto/escapar-html';
+
 export const URL_SCALAR_CDN =
   'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.86.2';
 
@@ -5,15 +7,6 @@ export interface OpcoesPaginaScalar {
   titulo: string;
   urlDocumento: string;
   tema: string;
-}
-
-function escaparHtml(texto: string): string {
-  return texto
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 export function renderizarPaginaScalar(opcoes: OpcoesPaginaScalar): string {

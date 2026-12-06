@@ -4,8 +4,7 @@ const OPCOES = {
   titulo: 'CR Digital - API',
   subtitulo: 'Backend do CR Digital.',
   urlDocumentacao: '/docs',
-  urlDocumentoJson: '/docs-json',
-  urlSaude: '/health',
+  urlStatus: '/status',
   rotas: [
     { caminho: '/api/piaps', descricao: 'PIAPs', link: true },
     { caminho: '/api/dashboard/{plantaId}', descricao: 'Dashboard' },
@@ -23,14 +22,15 @@ describe('renderizarPaginaInicial', () => {
     expect(html).toContain('<p>Backend do CR Digital.</p>');
   });
 
-  it('traz o botao principal para a documentacao e os links de apoio', () => {
+  it('traz o botao para a documentacao e o de status, sem o documento OpenAPI', () => {
     const html = renderizarPaginaInicial(OPCOES);
 
     expect(html).toContain(
       '<a class="botao" href="/docs">Abrir a documentação</a>',
     );
-    expect(html).toContain('href="/docs-json">Documento OpenAPI</a>');
-    expect(html).toContain('href="/health">Status da API</a>');
+    expect(html).toContain('href="/status">Status da API</a>');
+    expect(html).not.toContain('OpenAPI');
+    expect(html).not.toContain('/docs-json');
   });
 
   it('lista as rotas, com link so nas que podem ser abertas direto', () => {
@@ -55,8 +55,7 @@ describe('renderizarPaginaInicial', () => {
       titulo: '<b>x</b>',
       subtitulo: '"a" & \'b\'',
       urlDocumentacao: '/d" onclick="x',
-      urlDocumentoJson: '/j',
-      urlSaude: '/s',
+      urlStatus: '/s',
       rotas: [{ caminho: '/r"><i>', descricao: '<u>', link: true }],
     });
 

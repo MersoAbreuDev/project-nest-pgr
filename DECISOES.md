@@ -23,6 +23,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 17. [Rota `GET /api/dashboard/:plantaId`](#17-rota-get-apidashboardplantaid)
 18. [Rota `GET /api/reunioes/:id/resumo`](#18-rota-get-apireunioesidresumo)
 19. [Implantação em VPS](#19-implantação-em-vps)
+20. [Página de status em `GET /status`](#20-página-de-status-em-get-status)
 
 ---
 
@@ -162,7 +163,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 790 testes.
+- **Estado atual:** 100% nas quatro métricas, 847 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -306,7 +307,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 790 testes no projeto, 100% de cobertura.
+- **Unitários:** 847 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -733,9 +734,30 @@ As respostas da VPS foram comparadas com as da instância local (dados gerados p
 
 ### 19.5 Página inicial em `GET /`
 
-O endereço público abria com `404`, que era o comportamento do legado para a raiz. Como a API agora é publicada para ser avaliada, a raiz mostra uma página em português com botão para `/docs`, links para `/docs-json` e `/health` e a lista das rotas.
+O endereço público abria com `404`, que era o comportamento do legado para a raiz. Como a API agora é publicada para ser avaliada, a raiz mostra uma página em português com botão para `/docs`, botão para `/status` (seção 20) e a lista das rotas. O link para o `/docs-json` foi retirado da página por não ser útil a quem só quer navegar (o documento continua disponível).
 
 - **Divergência intencional do legado:** `GET /` deixa de ser `404`. As demais rotas e o contrato de erro não mudam; qualquer outro método em `/` continua `405`.
 - **Sem dependências externas:** HTML e CSS embutidos, sem script e sem CDN, então abre mesmo sem internet (ao contrário do `/docs`, que carrega o Scalar de um CDN).
 - **Sem divergência com a documentação:** um teste compara as rotas listadas na página com as do `/docs-json`; se uma rota nova for documentada e esquecida na página, o teste quebra.
 - **Onde fica:** `src/docs/pagina-inicial.ts`, registrada junto da documentação em `configurarDocumentacao`. A raiz não fica no módulo de saúde porque não é uma rota de negócio e, como o `/docs`, só existe na aplicação real.
+
+## 20. Página de status em `GET /status`
+
+O botão "Status da API" da página inicial levava ao JSON cru do `/health`, que só diz se o banco respondeu naquele instante. Para saber como a API anda ao longo do tempo, `/status` mostra o estado atual e o histórico recente em gráficos.
+
+### 20.1 O que a página mostra
+
+- **Estado atual:** Operacional, Instável ou Fora do ar, com o motivo em português. *Fora do ar* é banco sem resposta; *Instável* é banco respondendo em mais de 500 ms ou 5% ou mais de erros 5xx nos últimos 5 minutos (só avaliado com pelo menos 5 requisições, para um único erro não derrubar o estado); caso contrário, *Operacional*. Erros 4xx não contam, porque são entrada inválida do cliente e não falha da API.
+- **Indicadores:** banco (no ar e tempo de resposta), requisições, erros de servidor e taxa, latência p95 e média, tempo no ar e consultas SQL acumuladas.
+- **Gráficos:** requisições por período (barras empilhadas: sucesso, 4xx, 5xx) e tempo de resposta (linhas de média e p95). Três janelas por link: última hora (1 ponto por minuto), 6 horas (1 por 5 minutos) e 24 horas (1 por 15 minutos).
+
+### 20.2 Decisões
+
+- **Histórico em memória do processo, por minuto.** O middleware de requisições já mede cada resposta; ele agora também alimenta `HistoricoStatus`, que guarda baldes de 1 minuto por 24 horas (1.440 baldes, memória desprezível e limitada: baldes antigos são descartados). Sem banco, sem tabela nova, sem custo na consulta.
+- **Custo assumido:** o histórico **recomeça quando a API reinicia** (a página informa desde quando mede). Para histórico durável, o caminho é a stack de métricas (seção 14), que ainda não foi implantada; esta página não a substitui, só dá visão rápida sem depender dela.
+- **p95 por faixas.** Cada balde guarda contagens por faixa de tempo (5, 10, 25, 50, 100, 250, 500, 1000 e 2500 ms) em vez de todas as medições. Isso permite somar minutos em pontos de 5 ou 15 minutos e calcular o p95 do conjunto, algo que não se faz com a média dos p95. O valor é aproximado (limite superior da faixa, nunca acima da máxima observada), e a página avisa.
+- **A própria página não conta.** A atualização automática (a cada 30 s) inflaria o gráfico; por isso `/status` fica de fora do histórico. As demais rotas, inclusive `/health`, contam.
+- **Sem JavaScript e sem recurso externo.** Os gráficos são SVG gerados no servidor, com dica (`title`) em cada barra e ponto, e a página recarrega por `<meta refresh>`. Abre sem internet, ao contrário do `/docs`.
+- **Fora do OpenAPI.** É uma página, não parte do contrato da API (`@ApiExcludeController`). Qualquer método diferente de GET responde `405` como nas demais rotas.
+- **Divergência intencional do legado:** `/status` não existia (seria `404`). Nenhuma rota legada mudou.
+- **Onde fica:** `src/status/` (`historico-status.ts`, `status.service.ts`, `pagina-status.ts`, `status.controller.ts`). `escaparHtml` foi extraído para `src/common/texto/` e passou a ser usado pelas três páginas HTML (antes estava duplicado).

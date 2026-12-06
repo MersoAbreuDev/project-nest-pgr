@@ -15,10 +15,11 @@ Backend de substituicao do CR Digital (legado em `../legado/`), em NestJS (Node 
 
 ## Documentacao da API (OpenAPI + Scalar)
 
-Com a aplicacao no ar, a raiz (`http://localhost:3300/`) mostra uma pagina inicial com o link para a documentacao, e a documentacao interativa fica em:
+Com a aplicacao no ar, a raiz (`http://localhost:3300/`) mostra uma pagina inicial com os botoes para a documentacao e para o status, e a documentacao interativa fica em:
 
 - `http://localhost:3300/docs`: documentacao em Scalar, com exemplos, trechos de codigo e botao para executar as requisicoes (a pagina carrega o Scalar de um CDN, entao precisa de internet)
 - `http://localhost:3300/docs-json`: documento OpenAPI (importavel no Insomnia ou Postman)
+- `http://localhost:3300/status`: pagina de status, com o estado atual e graficos de requisicoes e tempo de resposta da ultima hora, 6 horas ou 24 horas (o historico fica em memoria e recomeca quando a API reinicia)
 
 ## Observabilidade
 
@@ -81,7 +82,7 @@ Os CSVs em `sql/dados/` sao gerados pela carga e nao sao versionados.
 
 ## Implantacao em VPS
 
-A API esta no ar em `https://projectpgr-pgrstack-pz89vu-19a65e-168-231-92-86.sslip.io` (documentacao em `/docs`, saude em `/health`), publicada por um painel Dokploy com Traefik e certificado Let's Encrypt.
+A API esta no ar em `https://projectpgr-pgrstack-pz89vu-19a65e-168-231-92-86.sslip.io` (documentacao em `/docs`, status em `/status`, saude em `/health`), publicada por um painel Dokploy com Traefik e certificado Let's Encrypt.
 
 `docker-compose.prod.yml` sobe tres servicos:
 

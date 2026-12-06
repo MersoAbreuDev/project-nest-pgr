@@ -1,3 +1,5 @@
+import { escaparHtml } from '../common/texto/escapar-html';
+
 export interface RotaDaPaginaInicial {
   caminho: string;
   descricao: string;
@@ -8,18 +10,8 @@ export interface OpcoesPaginaInicial {
   titulo: string;
   subtitulo: string;
   urlDocumentacao: string;
-  urlDocumentoJson: string;
-  urlSaude: string;
+  urlStatus: string;
   rotas: RotaDaPaginaInicial[];
-}
-
-function escaparHtml(texto: string): string {
-  return texto
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 const ESTILO = [
@@ -66,8 +58,7 @@ export function renderizarPaginaInicial(opcoes: OpcoesPaginaInicial): string {
     `      <p>${escaparHtml(opcoes.subtitulo)}</p>`,
     '      <div class="acoes">',
     `        <a class="botao" href="${escaparHtml(opcoes.urlDocumentacao)}">Abrir a documentação</a>`,
-    `        <a class="botao secundario" href="${escaparHtml(opcoes.urlDocumentoJson)}">Documento OpenAPI</a>`,
-    `        <a class="botao secundario" href="${escaparHtml(opcoes.urlSaude)}">Status da API</a>`,
+    `        <a class="botao secundario" href="${escaparHtml(opcoes.urlStatus)}">Status da API</a>`,
     '      </div>',
     '      <h2>Rotas disponíveis</h2>',
     '      <ul>',

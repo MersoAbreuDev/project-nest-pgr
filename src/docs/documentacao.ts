@@ -83,8 +83,7 @@ export function configurarDocumentacao(app: INestApplication): void {
     titulo: TITULO_PAGINA_INICIAL,
     subtitulo: SUBTITULO_PAGINA_INICIAL,
     urlDocumentacao: `/${CAMINHO_DOCUMENTACAO}`,
-    urlDocumentoJson: `/${CAMINHO_DOCUMENTO_JSON}`,
-    urlSaude: '/health',
+    urlStatus: '/status',
     rotas: ROTAS_DA_PAGINA_INICIAL,
   });
 
