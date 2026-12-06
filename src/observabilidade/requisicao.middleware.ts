@@ -7,7 +7,7 @@ import {
 } from './contexto-requisicao';
 import { HistoricoStatus } from '../status/historico-status';
 import { resolverRequestId } from './request-id';
-import { Telemetria } from './telemetria';
+import { RequisicaoRastreada, Telemetria } from './telemetria';
 
 export const CABECALHO_REQUEST_ID = 'x-request-id';
 export const ROTA_DESCONHECIDA = 'desconhecida';
@@ -34,16 +34,24 @@ export class RequisicaoMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
     const requestId = resolverRequestId(req.headers[CABECALHO_REQUEST_ID]);
     const contexto = criarContexto(requestId);
+    const rastreio = this.telemetria.iniciarRequisicao(
+      req.method,
+      req.path,
+      req.headers,
+    );
     const inicio = performance.now();
 
     res.setHeader(CABECALHO_REQUEST_ID, requestId);
     res.on('finish', () => {
-      executarComContexto(contexto, () =>
-        this.concluir(req, res, contexto, performance.now() - inicio),
+      const duracaoMs = performance.now() - inicio;
+      rastreio.executar(() =>
+        executarComContexto(contexto, () =>
+          this.concluir(req, res, contexto, duracaoMs, rastreio),
+        ),
       );
     });
 
-    executarComContexto(contexto, () => next());
+    rastreio.executar(() => executarComContexto(contexto, () => next()));
   }
 
   private concluir(
@@ -51,6 +59,7 @@ export class RequisicaoMiddleware implements NestMiddleware {
     res: Response,
     contexto: ContextoRequisicao,
     duracaoMs: number,
+    rastreio: RequisicaoRastreada,
   ): void {
     const rota = rotaDa(req);
 
@@ -79,5 +88,7 @@ export class RequisicaoMiddleware implements NestMiddleware {
       consultas_sql: contexto.consultas,
       tempo_banco_ms: Math.round(contexto.tempoBancoMs),
     });
+
+    rastreio.concluir(rota, res.statusCode);
   }
 }

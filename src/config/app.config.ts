@@ -62,3 +62,25 @@ export function loadLogConfig(env: NodeJS.ProcessEnv = process.env): LogConfig {
   const nivel = NIVEIS_DE_LOG.find((candidato) => candidato === informado);
   return { nivel: nivel ?? 'info' };
 }
+
+export interface TelemetriaConfig {
+  endpoint: string;
+  servico: string;
+  ambiente: string;
+  intervaloMetricasMs: number;
+}
+
+export function loadTelemetriaConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): TelemetriaConfig | null {
+  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim().replace(/\/+$/, '');
+  if (env.OTEL_SDK_DISABLED?.trim().toLowerCase() === 'true' || !endpoint) {
+    return null;
+  }
+  return {
+    endpoint,
+    servico: textOr(env.OTEL_SERVICE_NAME, 'pgr-api'),
+    ambiente: textOr(env.PGR_AMBIENTE, 'local'),
+    intervaloMetricasMs: positiveIntOr(env.OTEL_METRIC_EXPORT_INTERVAL, 15000),
+  };
+}
