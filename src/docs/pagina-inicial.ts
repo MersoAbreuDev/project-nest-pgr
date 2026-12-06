@@ -1,9 +1,10 @@
 import { escaparHtml } from '../common/texto/escapar-html';
+import { linkDoVisualizador } from '../visualizador/rota-visualizavel';
 
 export interface RotaDaPaginaInicial {
   caminho: string;
   descricao: string;
-  link?: boolean;
+  exemplo: string;
 }
 
 export interface OpcoesPaginaInicial {
@@ -30,16 +31,19 @@ const ESTILO = [
   'li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:10px 0;border-top:1px solid #f3f4f6;font-size:.95rem}',
   'code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#5b21b6}',
   'li span{color:#6b7280}',
+  'li small{color:#9ca3af}',
   'a.rota{color:#5b21b6;text-decoration:none}',
   'a.rota:hover{text-decoration:underline}',
 ].join('');
 
 function renderizarRota(rota: RotaDaPaginaInicial): string {
   const caminho = escaparHtml(rota.caminho);
-  const codigo = rota.link
-    ? `<a class="rota" href="${caminho}"><code>GET ${caminho}</code></a>`
-    : `<code>GET ${caminho}</code>`;
-  return `      <li>${codigo}<span>${escaparHtml(rota.descricao)}</span></li>`;
+  const link = escaparHtml(linkDoVisualizador(rota.exemplo));
+  const exemplo =
+    rota.exemplo === rota.caminho
+      ? ''
+      : `<small>exemplo: ${escaparHtml(rota.exemplo)}</small>`;
+  return `      <li><a class="rota" href="${link}"><code>GET ${caminho}</code></a><span>${escaparHtml(rota.descricao)}</span>${exemplo}</li>`;
 }
 
 export function renderizarPaginaInicial(opcoes: OpcoesPaginaInicial): string {

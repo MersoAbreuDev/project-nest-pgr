@@ -19,6 +19,7 @@ Com a aplicacao no ar, a raiz (`http://localhost:3300/`) mostra uma pagina inici
 
 - `http://localhost:3300/docs`: documentacao em Scalar, com exemplos, trechos de codigo e botao para executar as requisicoes (a pagina carrega o Scalar de um CDN, entao precisa de internet)
 - `http://localhost:3300/docs-json`: documento OpenAPI (importavel no Insomnia ou Postman)
+- `http://localhost:3300/visualizar?rota=/api/piaps`: mostra a resposta de qualquer rota `GET` da API formatada e colorida, com status, tempo e tamanho (os links da pagina inicial abrem aqui; a rota em si continua devolvendo o JSON cru)
 - `http://localhost:3300/status`: pagina de status, com o estado atual e graficos de requisicoes e tempo de resposta da ultima hora, 6 horas ou 24 horas (o historico fica em memoria e recomeca quando a API reinicia)
 
 ## Observabilidade
