@@ -10,7 +10,7 @@ Backend de substituicao do CR Digital (legado em `../legado/`), em NestJS (Node 
 | `GET /api/escalonamentos` | Implementada |
 | `GET /api/piaps` | Implementada |
 | `GET /api/reunioes` | Implementada |
-| `GET /api/dashboard/:plantaId` | Pendente |
+| `GET /api/dashboard/:plantaId` | Implementada |
 | `GET /api/reunioes/:id/resumo` | Pendente |
 
 ## Documentacao da API (OpenAPI + Scalar)

@@ -33,6 +33,10 @@ export function configurarDocumentacao(app: INestApplication): void {
       'Reuniões',
       'Reuniões por nível, com presença, PIAPs e planos de ação',
     )
+    .addTag(
+      'Dashboard',
+      'Indicadores diários da planta, com meta, semáforo e tendência',
+    )
     .build();
 
   const documento = SwaggerModule.createDocument(app, config);

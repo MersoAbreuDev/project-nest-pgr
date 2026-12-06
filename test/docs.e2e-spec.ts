@@ -52,6 +52,7 @@ describe('Documentacao da API (integracao)', () => {
     expect(
       Object.keys(res.body.paths).sort((a, b) => a.localeCompare(b)),
     ).toEqual([
+      '/api/dashboard/{plantaId}',
       '/api/escalonamentos',
       '/api/piaps',
       '/api/reunioes',

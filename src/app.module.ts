@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { EscalonamentosModule } from './escalonamentos/escalonamentos.module';
 import { HealthModule } from './health/health.module';
@@ -16,6 +17,7 @@ import { ReunioesModule } from './reunioes/reunioes.module';
     EscalonamentosModule,
     PiapsModule,
     ReunioesModule,
+    DashboardModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })
