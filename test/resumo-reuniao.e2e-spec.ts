@@ -257,12 +257,12 @@ describe('GET /api/reunioes/:id/resumo (integracao, banco mockado)', () => {
       expect(query).not.toHaveBeenCalled();
     });
 
-    it('escape de porcentagem malformado e recusado antes da rota, com 400 generico', async () => {
+    it('escape de porcentagem malformado responde 400 do dominio, como o legado', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/reunioes/%ZZ/resumo')
         .expect(400);
 
-      expect(res.body.erro).toBe('Requisição inválida');
+      expect(res.body).toEqual({ erro: 'ID de reunião inválido' });
       expect(query).not.toHaveBeenCalled();
     });
   });

@@ -161,7 +161,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 757 testes.
+- **Estado atual:** 100% nas quatro métricas, 783 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -305,7 +305,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 757 testes no projeto, 100% de cobertura.
+- **Unitários:** 783 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -669,13 +669,14 @@ A nova rota ordena sempre de forma explícita e estável, independente de índic
 
 - **Maiúsculas e minúsculas nas rotas.** O legado compara o caminho de forma exata: `/API/PIAPS` ou `/Health` são `404`. O Express é insensível a maiúsculas por padrão e respondia `200`, divergindo em **todas** as rotas. Passei a criar o servidor com `case sensitive routing` (`src/common/roteamento.ts`, usado no `main.ts` e nos testes de integração), com teste de `404` para quatro variações. Isso exigiu declarar `express` como dependência direta no `package.json` (já estava instalado como dependência do Nest, na mesma versão do lockfile).
 - **Decodificação do id no dashboard.** A seção 17 decodificava qualquer escape no segmento do id, de modo que `/api/dashboard/%202` (espaço antes do 2) respondia `200`. O legado só decodifica caracteres não reservados e responde `400`. Corrigido com a mesma função `caminhoComoLegado`, e cinco casos novos entraram na comparação com o legado (`dashboard-legado.json`).
+- **Escapes `%` malformados (hotfix).** `/api/reunioes/%ZZ/resumo` e `/api/dashboard/%ZZ` respondiam um `400` genérico ("Requisição inválida"), porque o Express recusa o escape antes de chegar à rota; o legado responde o `400` do domínio (`ID de reunião inválido`, `ID de planta inválido`). Em rota inexistente (`/api/%ZZ`) o Express também dava `400`, e o legado dá `404`. Um middleware (`protegerCaminhoDaRequisicao`, em `src/common/roteamento.ts`) reescreve, só no caminho e nunca na query, o `%` solto e as sequências que não formam UTF-8 válido para `%25`, como o `Uri` do .NET faz. Assim o Express não falha e o texto chega às rotas como no legado.
+- **`caminho` do `404` de rota (hotfix).** Passou a ser calculado a partir da URL original, como o legado: caracteres não reservados decodificados (`%75` vira `u`), escapes válidos em maiúsculas (`%2f` vira `%2F`) e `%` solto como `%25`.
 - **Cabeçalho `X-Powered-By`** desligado (o legado não anuncia o framework, e o Sonar aponta a divulgação de versão).
 - **`.prettierignore`** com `test/fixtures`: o Prettier reformatava os JSON capturados do legado (um caso por linha), gerando diffs de milhares de linhas.
 
 ### 18.7 Divergências e ressalvas
 
-- **Escape de `%` malformado** (`/api/reunioes/%ZZ/resumo`): o Express recusa antes de chegar à rota, com `400` `{"erro":"Requisição inválida"}`; o legado responde `400` `{"erro":"ID de reunião inválido"}`. Mesmo status, mensagem diferente, num caminho que nenhum cliente real gera. Vale também para o dashboard.
-- **`caminho` do `404` de rota** mostra o caminho como veio; o legado mostra o caminho já com os não reservados decodificados (só aparece em `404` de rota com escapes como `%75`).
+- **Única diferença restante em caminhos:** no `caminho` de um `404` com escape que não é UTF-8 válido (`/api/%C3%28`), o legado decodifica o que vem depois do byte inválido (`/api/%C3(`) e a nova API o escapa (`/api/%25C3%2528`). Só aparece em `404` de rota, com bytes que nenhum cliente real envia.
 - **Id acima do maior `bigint`** (9223372036854775807) é `404` direto, sem consulta ao banco. O legado concatenava o número no SQL e também respondia `404`, depois de consultar.
 - **`Infinity` e `NaN`** no override não são aceitos (seção 17.4).
 - **Não portado:** cache de pessoas, acúmulo de metas em memória, log de consolidação e demais estados globais, que não chegam à resposta. Isso elimina também as consultas de meta por indicador e de definição por item.

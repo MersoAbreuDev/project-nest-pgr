@@ -1,6 +1,7 @@
 export interface RequestInfo {
   readonly method: string;
   readonly path: string;
+  readonly originalUrl?: string;
 }
 
 export interface ErroPadrao {

@@ -28,6 +28,7 @@ describe('Tratamento de erros (integracao)', () => {
 
   beforeEach(() => {
     loggerError.mockClear();
+    query.mockClear();
   });
 
   afterAll(async () => {
@@ -54,6 +55,44 @@ describe('Tratamento de erros (integracao)', () => {
         const res = await request(app.getHttpServer()).get(caminho).expect(404);
 
         expect(res.body).toEqual({ erro: 'Rota não encontrada', caminho });
+      },
+    );
+
+    it.each([
+      ['/api/%ZZ', '/api/%25ZZ'],
+      ['/api/piaps%ZZ', '/api/piaps%25ZZ'],
+      ['/api/%75xyz', '/api/uxyz'],
+      ['/api/x%2fy', '/api/x%2Fy'],
+      ['/api/%e2%82%ac', '/api/%E2%82%AC'],
+      ['/%', '/%25'],
+      ['/api/%41%zz?a=%ZZ', '/api/A%25zz'],
+    ])(
+      'escape %s no caminho nao quebra e mostra %s, como o legado',
+      async (entrada, esperado) => {
+        const res = await request(app.getHttpServer()).get(entrada).expect(404);
+
+        expect(res.body).toEqual({
+          erro: 'Rota não encontrada',
+          caminho: esperado,
+        });
+      },
+    );
+
+    it.each([
+      ['/api/reunioes/%ZZ/resumo', 'ID de reunião inválido'],
+      ['/api/reunioes/3%/resumo', 'ID de reunião inválido'],
+      ['/api/reunioes/%C3%28/resumo', 'ID de reunião inválido'],
+      ['/api/dashboard/%ZZ', 'ID de planta inválido'],
+      ['/api/dashboard/%', 'ID de planta inválido'],
+      ['/api/dashboard/%E0%A4%A', 'ID de planta inválido'],
+      ['/api/dashboard/2%ZZ', 'ID de planta inválido'],
+    ])(
+      'escape malformado em %s responde 400 do dominio, como o legado',
+      async (caminho, erro) => {
+        const res = await request(app.getHttpServer()).get(caminho).expect(400);
+
+        expect(res.body).toEqual({ erro });
+        expect(query).not.toHaveBeenCalled();
       },
     );
 

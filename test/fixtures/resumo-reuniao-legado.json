@@ -63,5 +63,10 @@
   "sufixo_colado": {"caminho":"/api/reunioes/5resumo","status":404,"corpo":{"erro":"Rota não encontrada","caminho":"/api/reunioes/5resumo"}},
   "com_query": {"caminho":"/api/reunioes/5/resumo?x=1","status":200,"igual_a":"reuniao_5"},
   "outra_rota": {"caminho":"/api/piaps/5/resumo","status":404,"corpo":{"erro":"Rota não encontrada","caminho":"/api/piaps/5/resumo"}},
-  "resumo_depois_do_resumo": {"caminho":"/api/reunioes/resumo/resumo","status":400,"igual_a":"sem_id"}
+  "resumo_depois_do_resumo": {"caminho":"/api/reunioes/resumo/resumo","status":400,"igual_a":"sem_id"},
+  "escape_malformado": {"caminho":"/api/reunioes/%ZZ/resumo","status":400,"corpo":{"erro":"ID de reunião inválido"}},
+  "porcentagem_solta": {"caminho":"/api/reunioes/%/resumo","status":400,"corpo":{"erro":"ID de reunião inválido"}},
+  "porcentagem_apos_digito": {"caminho":"/api/reunioes/3%/resumo","status":400,"corpo":{"erro":"ID de reunião inválido"}},
+  "utf8_invalido": {"caminho":"/api/reunioes/%C3%28/resumo","status":400,"corpo":{"erro":"ID de reunião inválido"}},
+  "porcentagem_codificada": {"caminho":"/api/reunioes/%25/resumo","status":400,"corpo":{"erro":"ID de reunião inválido"}}
 }
