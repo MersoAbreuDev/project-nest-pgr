@@ -15,12 +15,27 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+  pgr-carga:
+    build:
+      context: .
+      dockerfile: Dockerfile.carga
+    restart: "no"
+    depends_on:
+      pgr-postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: pgr-postgres
+      PGUSER: pgr_dev
+      PGDATABASE: pgr_teste
+      PGPASSWORD: pgr_dev_password
   pgr-api:
     build: .
     container_name: pgr-api
     depends_on:
       pgr-postgres:
         condition: service_healthy
+      pgr-carga:
+        condition: service_completed_successfully
     environment:
       PORT: 3300
       PGR_DB_HOST: pgr-postgres
