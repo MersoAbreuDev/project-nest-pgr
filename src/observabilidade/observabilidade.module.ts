@@ -5,13 +5,14 @@ import {
   NestModule,
   RequestMethod,
 } from '@nestjs/common';
+import { HistoricoStatus } from '../status/historico-status';
 import { CAMINHO_CURINGA, RequisicaoMiddleware } from './requisicao.middleware';
 import { Telemetria } from './telemetria';
 
 @Global()
 @Module({
-  providers: [Telemetria, RequisicaoMiddleware],
-  exports: [Telemetria],
+  providers: [Telemetria, HistoricoStatus, RequisicaoMiddleware],
+  exports: [Telemetria, HistoricoStatus],
 })
 export class ObservabilidadeModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

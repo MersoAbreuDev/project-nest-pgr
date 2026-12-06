@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { EventEmitter } from 'node:events';
 import { contextoAtual, registrarConsulta } from './contexto-requisicao';
+import { HistoricoStatus } from '../status/historico-status';
 import {
   CABECALHO_REQUEST_ID,
   CAMINHO_CURINGA,
@@ -19,9 +20,11 @@ function criarCenario(
   } = {},
 ) {
   const registrarRequisicao = jest.fn();
-  const middleware = new RequisicaoMiddleware({
-    registrarRequisicao,
-  } as unknown as Telemetria);
+  const registrarHistorico = jest.fn();
+  const middleware = new RequisicaoMiddleware(
+    { registrarRequisicao } as unknown as Telemetria,
+    { registrar: registrarHistorico } as unknown as HistoricoStatus,
+  );
 
   const req = {
     headers: opcoes.cabecalhos ?? {},
@@ -35,7 +38,7 @@ function criarCenario(
     setHeader: jest.fn(),
   }) as unknown as Response;
 
-  return { middleware, req, res, registrarRequisicao };
+  return { middleware, req, res, registrarRequisicao, registrarHistorico };
 }
 
 describe('RequisicaoMiddleware', () => {
@@ -174,12 +177,40 @@ describe('RequisicaoMiddleware', () => {
     );
   });
 
+  it('alimenta o historico da pagina de status com status e duracao', () => {
+    const { middleware, req, res, registrarHistorico } = criarCenario({
+      rota: '/api/piaps',
+      status: 500,
+    });
+
+    middleware.use(req, res, jest.fn());
+    res.emit('finish');
+
+    expect(registrarHistorico).toHaveBeenCalledWith({
+      status: 500,
+      duracaoMs: expect.any(Number),
+    });
+  });
+
+  it('nao conta no historico a propria consulta da pagina de status', () => {
+    const { middleware, req, res, registrarHistorico, registrarRequisicao } =
+      criarCenario({ rota: '/status', status: 200 });
+
+    middleware.use(req, res, jest.fn());
+    res.emit('finish');
+
+    expect(registrarHistorico).not.toHaveBeenCalled();
+    expect(registrarRequisicao).toHaveBeenCalledTimes(1);
+  });
+
   it('nao registra nada antes da resposta terminar', () => {
-    const { middleware, req, res, registrarRequisicao } = criarCenario();
+    const { middleware, req, res, registrarRequisicao, registrarHistorico } =
+      criarCenario();
 
     middleware.use(req, res, jest.fn());
 
     expect(registrarRequisicao).not.toHaveBeenCalled();
+    expect(registrarHistorico).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
 });

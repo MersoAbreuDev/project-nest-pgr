@@ -9,6 +9,7 @@ import { ObservabilidadeModule } from './observabilidade/observabilidade.module'
 import { PiapsModule } from './piaps/piaps.module';
 import { ResumoReuniaoModule } from './resumo-reuniao/resumo-reuniao.module';
 import { ReunioesModule } from './reunioes/reunioes.module';
+import { StatusModule } from './status/status.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ReunioesModule } from './reunioes/reunioes.module';
     ReunioesModule,
     DashboardModule,
     ResumoReuniaoModule,
+    StatusModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

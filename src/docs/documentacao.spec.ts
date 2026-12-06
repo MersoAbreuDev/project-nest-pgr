@@ -81,7 +81,8 @@ describe('configurarDocumentacao', () => {
 
     expect(res.headers['content-type']).toMatch(/text\/html/);
     expect(res.text).toContain(`href="/${CAMINHO_DOCUMENTACAO}"`);
-    expect(res.text).toContain(`href="/${CAMINHO_DOCUMENTO_JSON}"`);
+    expect(res.text).toContain('href="/status"');
+    expect(res.text).not.toContain(`href="/${CAMINHO_DOCUMENTO_JSON}"`);
     expect(res.text).toContain('href="/health"');
   });
 
