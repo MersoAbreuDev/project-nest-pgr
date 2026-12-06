@@ -25,6 +25,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 19. [Implantação em VPS](#19-implantação-em-vps)
 20. [Página de status em `GET /status`](#20-página-de-status-em-get-status)
 21. [Visualizador de respostas em `GET /visualizar`](#21-visualizador-de-respostas-em-get-visualizar)
+22. [Stack de observabilidade na VPS](#22-stack-de-observabilidade-na-vps)
 
 ---
 
@@ -371,7 +372,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 - **Request ID em toda requisição.** Vem do cabeçalho `x-request-id` (se for válido: letras, números, `.`, `_`, `-`, até 128 caracteres) ou é gerado (UUID), e volta na resposta. Valor malformado é descartado: evita injeção de quebra de linha no log. Vale também para `404` e `405`.
 - **Contexto por requisição (`AsyncLocalStorage`).** Guarda o `request_id` e conta as consultas e o tempo de banco **daquela** requisição, sem passar parâmetros por todas as camadas. É isso que permite o log correlacionado e o `consultas_sql` correto sob concorrência. **Custo:** pequeno, e é o mecanismo padrão do Node para esse fim.
-- **Log estruturado em JSON (`pino`)** na saída padrão, com `level` textual, hora ISO, `service`, `request_id` e, havendo rastreamento ativo, `trace_id` e `span_id`. A saída padrão é o que o Docker e o Promtail/Loki coletam. O nível é controlado por `LOG_LEVEL` (padrão `info`). Os logs do próprio Nest também saem em JSON.
+- **Log estruturado em JSON (`pino`)** na saída padrão, com `level` textual, hora ISO, `service`, `request_id` e, havendo rastreamento ativo, `trace_id` e `span_id`. A saída padrão continua disponível em `docker compose logs`; o envio ao Loki é por OTLP (14.7). O nível é controlado por `LOG_LEVEL` (padrão `info`). Os logs do próprio Nest também saem em JSON.
 - **Rótulos de baixa cardinalidade.** As métricas usam o **padrão da rota** (`/api/escalonamentos`), nunca a URL real, e o nome da consulta, nunca o SQL com valores. Rotas inexistentes viram `desconhecida`: sem isso, qualquer varredura de URLs criaria uma série de métrica nova por caminho.
 - **Sem dados sensíveis.** O log de acesso grava o caminho, **sem** *query string*. O texto SQL do span é o parametrizado (`$1`, `$2`), sem os valores. Um teste garante que um valor de filtro não aparece no log nem no span.
 - **Sondas de saúde ficam em `debug`.** O `HEALTHCHECK` do Docker chama `/health` a cada poucos segundos e encheria o log; a sonda bem-sucedida só aparece com `LOG_LEVEL=debug`, mas a **métrica continua registrada**. Falha de `/health` aparece normalmente.
@@ -393,7 +394,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 14.6 O que falta
 
-- Coletor, Prometheus, Loki, Tempo e Grafana no `docker compose` da VPS, com *dashboards* e alertas básicos (latência p95, taxa de erro, `consultas por requisição`, pool saturado).
+- Coletor, Prometheus, Loki, Tempo e Grafana já estão no compose da VPS, com *dashboard* e alertas (seção 22).
 - Endpoint de *readiness* separado do `/health` (o `/health` atual, por contrato do legado, já consulta o banco).
 
 ### 14.7 SDK e envio por OTLP
@@ -742,7 +743,7 @@ As respostas da VPS foram comparadas com as da instância local (dados gerados p
 
 - **Domínio.** Foi usado um nome `sslip.io`, que resolve para o IP da VPS sem configurar DNS, com certificado Let's Encrypt válido. Para um nome próprio basta trocar o domínio no Dokploy e fazer novo deploy.
 - **Senha do banco** fica só na aba Environment do Dokploy, não no repositório.
-- **Observabilidade** (coletor, Prometheus, Loki, Tempo e Grafana) continua pendente (seção 14).
+- **Observabilidade:** o coletor, o Prometheus, o Loki, o Tempo e o Grafana sobem no mesmo compose (seção 22).
 
 ### 19.5 Página inicial em `GET /`
 
@@ -766,7 +767,7 @@ O botão "Status da API" da página inicial levava ao JSON cru do `/health`, que
 ### 20.2 Decisões
 
 - **Histórico em memória do processo, por minuto.** O middleware de requisições já mede cada resposta; ele agora também alimenta `HistoricoStatus`, que guarda baldes de 1 minuto por 24 horas (1.440 baldes, memória desprezível e limitada: baldes antigos são descartados). Sem banco, sem tabela nova, sem custo na consulta.
-- **Custo assumido:** o histórico **recomeça quando a API reinicia** (a página informa desde quando mede). Para histórico durável, o caminho é a stack de métricas (seção 14), que ainda não foi implantada; esta página não a substitui, só dá visão rápida sem depender dela.
+- **Custo assumido:** o histórico **recomeça quando a API reinicia** (a página informa desde quando mede). O histórico durável fica no Prometheus e no Grafana (seção 22); esta página não os substitui, só dá visão rápida e pública sem depender deles.
 - **p95 por faixas.** Cada balde guarda contagens por faixa de tempo (5, 10, 25, 50, 100, 250, 500, 1000 e 2500 ms) em vez de todas as medições. Isso permite somar minutos em pontos de 5 ou 15 minutos e calcular o p95 do conjunto, algo que não se faz com a média dos p95. O valor é aproximado (limite superior da faixa, nunca acima da máxima observada), e a página avisa.
 - **A própria página não conta.** A atualização automática (a cada 30 s) inflaria o gráfico; por isso `/status` fica de fora do histórico. As demais rotas, inclusive `/health`, contam.
 - **Sem JavaScript e sem recurso externo.** Os gráficos são SVG gerados no servidor, com dica (`title`) em cada barra e ponto, e a página recarrega por `<meta refresh>`. Abre sem internet, ao contrário do `/docs`.
@@ -786,3 +787,56 @@ Os links das rotas na página inicial abriam o JSON cru, numa linha só. Agora a
 - **Formatação no servidor, sem JavaScript.** O JSON é indentado e colorido no servidor (chaves, textos, números e literais), sempre escapado. A formatação percorre o valor já interpretado, sem expressão regular sobre o texto, e um teste garante que o resultado, sem as cores, é idêntico ao `JSON.stringify` indentado; respostas acima de 1 MB não são formatadas (a página indica o link do JSON bruto). Como as demais páginas, não carrega nada de fora.
 - **Fora das contagens e do OpenAPI.** A consulta interna aparece normalmente no histórico do `/status` (é uma chamada real à rota), mas a página `/visualizar` em si não conta, para não dobrar a contagem. Não faz parte do contrato da API (`@ApiExcludeController`); métodos diferentes de GET respondem `405`.
 - **Onde fica:** `src/visualizador/`.
+
+## 22. Stack de observabilidade na VPS
+
+A aplicação já enviava logs, métricas e rastreamento por OTLP (seção 14.7). O `docker-compose.prod.yml` passou a subir também quem recebe, guarda e mostra esses sinais, com *dashboard* e alertas provisionados por arquivo.
+
+### 22.1 Serviços
+
+| Serviço | Imagem | Função | Memória máxima |
+|---|---|---|---|
+| `pgr-otel-collector` | `otel/opentelemetry-collector-contrib:0.166.0` | Recebe OTLP/HTTP da API e distribui: métricas para o Prometheus, rastreios para o Tempo, logs para o Loki | 256 MB |
+| `pgr-prometheus` | `prom/prometheus:v3.16.0` | Guarda as métricas (lê o coletor a cada 15 s), retenção de 15 dias | 512 MB |
+| `pgr-loki` | `grafana/loki:3.7.11` | Guarda os logs, retenção de 7 dias | 512 MB |
+| `pgr-tempo` | `grafana/tempo:2.10.10` | Guarda os rastreios, retenção de 7 dias | 512 MB |
+| `pgr-grafana` | `grafana/grafana:13.3.2` | Painel, exploração e alertas, com login | 384 MB |
+
+### 22.2 Decisões
+
+- **Serviços separados, não uma imagem "tudo em um".** Cada componente tem versão fixa, configuração versionada em `observabilidade/` e limite de memória próprio. É a mesma topologia de um ambiente real, e trocar um destino (por exemplo, Tempo por Jaeger ou tudo por Datadog) é mudar o coletor, não a aplicação. **Custo:** cinco contêineres a mais, cerca de 2,2 GB de memória no limite, aceitável na VPS (31 GB, com cerca de metade livre).
+- **A API só conhece o coletor.** O endereço `http://pgr-otel-collector:4318` é a única configuração de observabilidade da API. O coletor tem `memory_limiter` (para não derrubar a VPS se um destino cair e os dados acumularem) e envio em lote.
+- **Nada publicado, exceto o Grafana.** Coletor, Prometheus, Loki e Tempo só existem na rede interna do compose (`expose`, sem `ports`). O Grafana é publicado pelo Traefik do Dokploy, com HTTPS, em um domínio próprio.
+- **Grafana com login, sem acesso anônimo.** O painel é para quem opera a API, não para o avaliador, que tem a página pública `/status` (seção 20). Usuário administrador por `GRAFANA_ADMIN_USER` (padrão `admin`) e senha **obrigatória** por `GRAFANA_ADMIN_PASSWORD`, definida só na aba Environment do Dokploy (o compose falha se ela faltar). Cadastro de novos usuários, acesso anônimo e envio de estatísticas ao fabricante ficam desligados. A senha da variável só vale na criação do volume `pgr_grafana_data`; depois disso, troca-se pela interface.
+- **Tudo provisionado por arquivo.** Fontes de dados, *dashboard* e regras de alerta são lidos de `observabilidade/grafana/` na subida. Um volume novo ou um Grafana recriado volta igual, sem clicar em nada, e qualquer mudança passa por revisão no repositório. O *dashboard* provisionado não é editável pela interface, de propósito.
+- **Log, rastreio e métrica ligados.** No Loki, o `trace_id` de cada linha vira link para o rastreio no Tempo; no Tempo, cada rastreio tem link para os logs daquele `trace_id`. A busca de logs aceita o identificador com ou sem zeros à esquerda, porque o Tempo os omite ao exibir alguns rastreios.
+- **Sem coleta dos logs do Docker.** Os logs chegam pelo OTLP (seção 14.7); nenhum serviço monta o diretório de contêineres da VPS, que é compartilhada com outros projetos.
+- **Volumes nomeados** (`pgr_prometheus_data`, `pgr_loki_data`, `pgr_tempo_data`, `pgr_grafana_data`): novos deploys preservam o histórico.
+
+### 22.3 Dashboard "CR Digital - API"
+
+Um filtro de rota no topo vale para todos os painéis.
+
+- **Indicadores:** requisições por segundo, latência p95, parcela de erros 5xx e consultas SQL por requisição.
+- **Gráficos:** requisições e latência p95 por rota, respostas por status, consultas SQL por requisição por rota, latência p95 de cada consulta pelo nome (`piaps.listar`…), conexões do pool por estado e erros de consulta.
+- **Logs da API** (Loki) e **rastreios recentes** (Tempo), filtrados pela mesma rota.
+
+### 22.4 Alertas
+
+| Alerta | Condição | Por quanto tempo |
+|---|---|---|
+| Latência p95 acima de 500 ms | p95 de uma rota > 500 ms | 5 min |
+| Erros de servidor acima de 5% | respostas 5xx / total > 5% | 5 min |
+| Pool de conexões saturado | conexões em espera > 0 | 2 min |
+| Consultas SQL por requisição acima de 5 | média de uma rota > 5 (hoje o máximo é 3) | 5 min |
+
+Sem dados (API parada ou rota sem tráfego) não dispara alerta: quem detecta API fora do ar é o `HEALTHCHECK` e a página `/status`. Os alertas aparecem no Grafana; não foi configurado envio por e-mail ou Slack, porque depende de credenciais do ambiente de quem opera.
+
+### 22.5 Como foi verificado
+
+O compose de produção completo foi levantado localmente, com as portas publicadas por um arquivo de sobreposição, e recebeu tráfego em todas as rotas:
+
+- o Prometheus recebeu as métricas `pgr_http_request_duration_milliseconds`, `pgr_http_request_db_queries`, `pgr_db_query_duration_milliseconds` e `pgr_db_pool_connections`, com o rótulo `http_route` no padrão da rota;
+- o Tempo recebeu o rastreio `GET /api/piaps` com as três consultas como filhas;
+- o Loki recebeu as linhas `requisicao concluida` com `trace_id`, `rota` e `status`, e a busca pelo `trace_id` de um rastreio do Tempo encontrou a linha correspondente;
+- no Grafana, as três fontes de dados responderam OK, o *dashboard* foi provisionado e cada um dos 13 painéis retornou dados (exceto "Erros de consulta", vazio porque nenhuma consulta falhou), e as quatro regras de alerta foram avaliadas sem erro.
