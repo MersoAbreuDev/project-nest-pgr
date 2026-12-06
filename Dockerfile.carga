@@ -1,0 +1,9 @@
+FROM postgres:16-alpine
+RUN apk add --no-cache nodejs
+WORKDIR /carga
+COPY --chown=postgres:postgres scripts ./scripts
+COPY --chown=postgres:postgres sql/schema.sql sql/indices.sql ./sql/
+RUN chown postgres:postgres /carga/sql
+USER postgres
+ENTRYPOINT []
+CMD ["sh", "scripts/carga-container.sh"]

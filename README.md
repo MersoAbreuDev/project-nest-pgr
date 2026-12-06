@@ -66,6 +66,10 @@ PORT=3300 PGR_DB_HOST=localhost PGR_DB_PORT=55432 npm run start:prod
 | Arquivo | Funcao |
 |---|---|
 | `docker-compose.yml` | Servico `pgr-postgres` (mesmo modelo fornecido no desafio) e servico `pgr-api` |
+| `docker-compose.prod.yml` | Producao: Postgres ajustado, carga automatica e API sem porta publicada (ver "Implantacao em VPS") |
+| `Dockerfile.carga` | Imagem da carga de dados da producao (psql 16 e Node) |
+| `scripts/carga-container.sh` | Carga idempotente usada pela producao |
+| `scripts/tabelas-da-carga.txt` | Lista de tabelas e colunas da carga |
 | `Dockerfile` | Build em dois estagios (compila com todas as dependencias, imagem final so com as de producao) |
 | `scripts/carga.sh` | Gera os dados sinteticos, sobe o banco, aplica o esquema, carrega os CSVs e cria os indices |
 | `scripts/aplicar-indices.sh` | Cria os indices em um banco ja carregado (pode rodar varias vezes) |
@@ -74,6 +78,38 @@ PORT=3300 PGR_DB_HOST=localhost PGR_DB_PORT=55432 npm run start:prod
 | `sql/indices.sql` | Indices de apoio as consultas (versionados e idempotentes) |
 
 Os CSVs em `sql/dados/` sao gerados pela carga e nao sao versionados.
+
+## Implantacao em VPS
+
+A API esta no ar em `https://projectpgr-pgrstack-pz89vu-19a65e-168-231-92-86.sslip.io` (documentacao em `/docs`, saude em `/health`), publicada por um painel Dokploy com Traefik e certificado Let's Encrypt.
+
+`docker-compose.prod.yml` sobe tres servicos:
+
+| Servico | Funcao |
+|---|---|
+| `pgr-postgres` | Postgres 16 com `shared_buffers`, `effective_cache_size`, `work_mem`, `random_page_cost=1.1` e `jit=off`; sem porta publicada |
+| `pgr-carga` | Roda uma vez por deploy: aplica o esquema, gera e carrega os dados so se o banco estiver vazio e sempre garante os indices |
+| `pgr-api` | Sobe depois que a carga termina; sem porta publicada (o proxy chega nela pela rede interna) |
+
+Para reproduzir em qualquer maquina com Docker:
+
+```bash
+PGR_DB_PASSWORD=troque-esta-senha docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Para testar localmente, publique a porta com um arquivo de sobreposicao:
+
+```bash
+printf 'services:\n  pgr-api:\n    ports:\n      - "3390:3300"\n' > /tmp/porta.yml
+PGR_DB_PASSWORD=teste docker compose -f docker-compose.prod.yml -f /tmp/porta.yml up -d --build
+curl http://localhost:3390/health
+```
+
+Variaveis (todas opcionais, exceto a senha): `PGR_DB_PASSWORD` (obrigatoria), `PG_SHARED_BUFFERS` (`256MB`), `PG_EFFECTIVE_CACHE_SIZE` (`768MB`), `PG_WORK_MEM` (`8MB`), `PGR_DB_POOL_MAX` (`20`) e `LOG_LEVEL` (`info`).
+
+No Dokploy: servico do tipo Compose, origem Git deste repositorio, caminho `./docker-compose.prod.yml`, variavel `PGR_DB_PASSWORD` na aba Environment e um dominio apontando para o servico `pgr-api`, porta `3300`. Depois de mudar dominios, e preciso fazer novo deploy.
+
+A carga e idempotente: novos deploys preservam os dados. Para recarregar do zero, apague o volume `pgr_postgres_data`.
 
 ## Como rodar com Docker
 
