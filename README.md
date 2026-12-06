@@ -15,7 +15,7 @@ Backend de substituicao do CR Digital (legado em `../legado/`), em NestJS (Node 
 
 ## Documentacao da API (OpenAPI + Scalar)
 
-Com a aplicacao no ar, a documentacao interativa fica em:
+Com a aplicacao no ar, a raiz (`http://localhost:3300/`) mostra uma pagina inicial com o link para a documentacao, e a documentacao interativa fica em:
 
 - `http://localhost:3300/docs`: documentacao em Scalar, com exemplos, trechos de codigo e botao para executar as requisicoes (a pagina carrega o Scalar de um CDN, entao precisa de internet)
 - `http://localhost:3300/docs-json`: documento OpenAPI (importavel no Insomnia ou Postman)

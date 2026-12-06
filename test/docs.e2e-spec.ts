@@ -25,6 +25,22 @@ describe('Documentacao da API (integracao)', () => {
     await app.close();
   });
 
+  it('GET / serve a pagina inicial com o link para a documentacao', async () => {
+    const res = await request(app.getHttpServer()).get('/').expect(200);
+
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('href="/docs"');
+  });
+
+  it('metodo diferente de GET em / responde 405 como nas demais rotas', async () => {
+    const res = await request(app.getHttpServer()).post('/').expect(405);
+
+    expect(res.body).toEqual({
+      erro: 'Método não permitido',
+      metodo_recebido: 'POST',
+    });
+  });
+
   it('GET /docs serve a documentacao do Scalar', async () => {
     const res = await request(app.getHttpServer()).get('/docs').expect(200);
 

@@ -1,10 +1,37 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { renderizarPaginaInicial } from './pagina-inicial';
 import { renderizarPaginaScalar } from './pagina-scalar';
 
 export const CAMINHO_DOCUMENTACAO = 'docs';
 export const CAMINHO_DOCUMENTO_JSON = 'docs-json';
 export const TITULO_PAGINA = 'CR Digital - Documentação da API';
+export const TITULO_PAGINA_INICIAL = 'CR Digital - API';
+export const SUBTITULO_PAGINA_INICIAL =
+  'Backend que substitui o CR Digital legado, com o mesmo contrato HTTP e consultas otimizadas ao PostgreSQL.';
+
+const ROTAS_DA_PAGINA_INICIAL = [
+  { caminho: '/health', descricao: 'Saúde da API e do banco', link: true },
+  {
+    caminho: '/api/escalonamentos',
+    descricao: 'Subida hierárquica entre níveis',
+    link: true,
+  },
+  { caminho: '/api/piaps', descricao: 'Problemas registrados', link: true },
+  {
+    caminho: '/api/reunioes',
+    descricao: 'Reuniões por nível e planta',
+    link: true,
+  },
+  {
+    caminho: '/api/dashboard/{plantaId}',
+    descricao: 'Indicadores diários da planta',
+  },
+  {
+    caminho: '/api/reunioes/{id}/resumo',
+    descricao: 'Resumo completo de uma reunião',
+  },
+];
 
 const DESCRICAO = [
   'Backend que substitui o CR Digital legado, com o mesmo contrato HTTP e consultas otimizadas ao PostgreSQL.',
@@ -52,9 +79,20 @@ export function configurarDocumentacao(app: INestApplication): void {
     tema: 'purple',
   });
 
-  app
-    .getHttpAdapter()
-    .get(`/${CAMINHO_DOCUMENTACAO}`, (_requisicao, resposta) => {
-      resposta.type('text/html').send(pagina);
-    });
+  const paginaInicial = renderizarPaginaInicial({
+    titulo: TITULO_PAGINA_INICIAL,
+    subtitulo: SUBTITULO_PAGINA_INICIAL,
+    urlDocumentacao: `/${CAMINHO_DOCUMENTACAO}`,
+    urlDocumentoJson: `/${CAMINHO_DOCUMENTO_JSON}`,
+    urlSaude: '/health',
+    rotas: ROTAS_DA_PAGINA_INICIAL,
+  });
+
+  const adaptador = app.getHttpAdapter();
+  adaptador.get('/', (_requisicao, resposta) => {
+    resposta.type('text/html').send(paginaInicial);
+  });
+  adaptador.get(`/${CAMINHO_DOCUMENTACAO}`, (_requisicao, resposta) => {
+    resposta.type('text/html').send(pagina);
+  });
 }

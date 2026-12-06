@@ -76,6 +76,27 @@ describe('configurarDocumentacao', () => {
     expect(res.text).toContain(`/${CAMINHO_DOCUMENTO_JSON}`);
   });
 
+  it('serve a pagina inicial amigavel em / com o link para a documentacao', async () => {
+    const res = await request(app.getHttpServer()).get('/').expect(200);
+
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain(`href="/${CAMINHO_DOCUMENTACAO}"`);
+    expect(res.text).toContain(`href="/${CAMINHO_DOCUMENTO_JSON}"`);
+    expect(res.text).toContain('href="/health"');
+  });
+
+  it('a pagina inicial lista exatamente as rotas documentadas', async () => {
+    const res = await request(app.getHttpServer()).get('/').expect(200);
+    const listadas = [...res.text.matchAll(/<code>GET ([^<]+)<\/code>/g)]
+      .map((m) => m[1])
+      .sort((a, b) => a.localeCompare(b));
+    const documentadas = Object.keys(
+      (await request(app.getHttpServer()).get('/docs-json')).body.paths,
+    ).sort((a, b) => a.localeCompare(b));
+
+    expect(listadas).toEqual(documentadas);
+  });
+
   it('nao serve mais a interface antiga do Swagger UI', async () => {
     const res = await request(app.getHttpServer()).get(
       `/${CAMINHO_DOCUMENTACAO}`,

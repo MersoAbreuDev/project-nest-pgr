@@ -162,7 +162,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 783 testes.
+- **Estado atual:** 100% nas quatro métricas, 790 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -306,7 +306,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 783 testes no projeto, 100% de cobertura.
+- **Unitários:** 790 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -730,3 +730,12 @@ As respostas da VPS foram comparadas com as da instância local (dados gerados p
 - **Domínio.** Foi usado um nome `sslip.io`, que resolve para o IP da VPS sem configurar DNS, com certificado Let's Encrypt válido. Para um nome próprio basta trocar o domínio no Dokploy e fazer novo deploy.
 - **Senha do banco** fica só na aba Environment do Dokploy, não no repositório.
 - **Observabilidade** (coletor, Prometheus, Loki, Tempo e Grafana) continua pendente (seção 14).
+
+### 19.5 Página inicial em `GET /`
+
+O endereço público abria com `404`, que era o comportamento do legado para a raiz. Como a API agora é publicada para ser avaliada, a raiz mostra uma página em português com botão para `/docs`, links para `/docs-json` e `/health` e a lista das rotas.
+
+- **Divergência intencional do legado:** `GET /` deixa de ser `404`. As demais rotas e o contrato de erro não mudam; qualquer outro método em `/` continua `405`.
+- **Sem dependências externas:** HTML e CSS embutidos, sem script e sem CDN, então abre mesmo sem internet (ao contrário do `/docs`, que carrega o Scalar de um CDN).
+- **Sem divergência com a documentação:** um teste compara as rotas listadas na página com as do `/docs-json`; se uma rota nova for documentada e esquecida na página, o teste quebra.
+- **Onde fica:** `src/docs/pagina-inicial.ts`, registrada junto da documentação em `configurarDocumentacao`. A raiz não fica no módulo de saúde porque não é uma rota de negócio e, como o `/docs`, só existe na aplicação real.
