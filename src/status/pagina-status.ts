@@ -294,6 +294,35 @@ export function renderizarPaginaStatus(dados: DadosStatus): string {
       `<a href="/status?janela=${escaparHtml(opcao.chave)}"${opcao.chave === janela.chave ? ' class="ativa"' : ''}>${escaparHtml(opcao.rotulo)}</a>`,
   );
 
+  const respostaDoBanco = `resposta em ${formatarMs(dados.banco.latenciaMs)}`;
+  const taxaDeErros = `${formatarPercentual(resumo.taxaErroServidor)} das requisições`;
+  const mediaDeLatencia = `média ${formatarMs(resumo.mediaMs)}`;
+  const consultas = `${formatadorInteiro.format(dados.consultasAcumuladas)} consultas SQL`;
+
+  const indicadores = [
+    indicador(
+      'Banco de dados',
+      dados.banco.disponivel ? 'No ar' : 'Fora do ar',
+      respostaDoBanco,
+    ),
+    indicador(
+      'Requisições',
+      formatadorInteiro.format(resumo.requisicoes),
+      janela.rotulo.toLowerCase(),
+    ),
+    indicador(
+      'Erros de servidor',
+      formatadorInteiro.format(resumo.errosServidor),
+      taxaDeErros,
+    ),
+    indicador('Latência p95', formatarMs(resumo.p95Ms), mediaDeLatencia),
+    indicador(
+      'No ar há',
+      formatarDuracao(dados.geradoEm - dados.iniciadoEm),
+      consultas,
+    ),
+  ];
+
   return [
     '<!doctype html>',
     '<html lang="pt-BR">',
@@ -315,11 +344,7 @@ export function renderizarPaginaStatus(dados: DadosStatus): string {
     `        <div><strong>${ROTULO_DO_ESTADO[dados.geral]}</strong><p>${escaparHtml(dados.motivo)}</p></div>`,
     '      </section>',
     '      <section class="indicadores">',
-    `        ${indicador('Banco de dados', dados.banco.disponivel ? 'No ar' : 'Fora do ar', `resposta em ${formatarMs(dados.banco.latenciaMs)}`)}`,
-    `        ${indicador('Requisições', formatadorInteiro.format(resumo.requisicoes), janela.rotulo.toLowerCase())}`,
-    `        ${indicador('Erros de servidor', formatadorInteiro.format(resumo.errosServidor), `${formatarPercentual(resumo.taxaErroServidor)} das requisições`)}`,
-    `        ${indicador('Latência p95', formatarMs(resumo.p95Ms), `média ${formatarMs(resumo.mediaMs)}`)}`,
-    `        ${indicador('No ar há', formatarDuracao(dados.geradoEm - dados.iniciadoEm), `${formatadorInteiro.format(dados.consultasAcumuladas)} consultas SQL`)}`,
+    ...indicadores.map((linha) => `        ${linha}`),
     '      </section>',
     `      <nav class="janelas">${abas.join('')}</nav>`,
     '      <section class="cartao">',
