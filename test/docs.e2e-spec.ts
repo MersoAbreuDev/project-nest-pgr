@@ -56,6 +56,7 @@ describe('Documentacao da API (integracao)', () => {
       '/api/escalonamentos',
       '/api/piaps',
       '/api/reunioes',
+      '/api/reunioes/{id}/resumo',
       '/health',
     ]);
   });

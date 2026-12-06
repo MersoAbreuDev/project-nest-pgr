@@ -7,6 +7,7 @@ import { EscalonamentosModule } from './escalonamentos/escalonamentos.module';
 import { HealthModule } from './health/health.module';
 import { ObservabilidadeModule } from './observabilidade/observabilidade.module';
 import { PiapsModule } from './piaps/piaps.module';
+import { ResumoReuniaoModule } from './resumo-reuniao/resumo-reuniao.module';
 import { ReunioesModule } from './reunioes/reunioes.module';
 
 @Module({
@@ -18,6 +19,7 @@ import { ReunioesModule } from './reunioes/reunioes.module';
     PiapsModule,
     ReunioesModule,
     DashboardModule,
+    ResumoReuniaoModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

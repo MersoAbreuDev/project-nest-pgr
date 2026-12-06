@@ -10,6 +10,8 @@ import { HealthService } from '../health/health.service';
 import { PiapsController } from '../piaps/piaps.controller';
 import { PiapsService } from '../piaps/piaps.service';
 import { ReunioesController } from '../reunioes/reunioes.controller';
+import { ResumoReuniaoController } from '../resumo-reuniao/resumo-reuniao.controller';
+import { ResumoReuniaoService } from '../resumo-reuniao/resumo-reuniao.service';
 import { ReunioesService } from '../reunioes/reunioes.service';
 import {
   CAMINHO_DOCUMENTACAO,
@@ -42,6 +44,7 @@ describe('configurarDocumentacao', () => {
         PiapsController,
         ReunioesController,
         DashboardController,
+        ResumoReuniaoController,
       ],
       providers: [
         { provide: HealthService, useValue: { check: jest.fn() } },
@@ -49,6 +52,7 @@ describe('configurarDocumentacao', () => {
         { provide: PiapsService, useValue: { listar: jest.fn() } },
         { provide: ReunioesService, useValue: { listar: jest.fn() } },
         { provide: DashboardService, useValue: { obter: jest.fn() } },
+        { provide: ResumoReuniaoService, useValue: { obter: jest.fn() } },
       ],
     }).compile();
 
@@ -112,6 +116,7 @@ describe('configurarDocumentacao', () => {
         '/api/piaps',
         '/api/reunioes',
         '/api/dashboard/{plantaId}',
+        '/api/reunioes/{id}/resumo',
       ]),
     );
     for (const caminho of Object.values(res.body.paths)) {
@@ -235,6 +240,75 @@ describe('configurarDocumentacao', () => {
     expect(schemas.SnapshotDoDashboard.properties.kpis.type).toBe('array');
     expect(schemas.KpiDoSnapshot.properties.override_valor.nullable).toBe(true);
     expect(schemas.KpiDoSnapshot.properties.semaforo.enum).toEqual([
+      'VERDE',
+      'AMARELO',
+      'VERMELHO',
+    ]);
+  });
+
+  it('documenta o parametro de caminho e as respostas de /api/reunioes/{id}/resumo', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const operacao = res.body.paths['/api/reunioes/{id}/resumo'].get;
+
+    expect(operacao.tags).toEqual(['Reuniões']);
+    expect(resumoDosParametros(operacao)).toEqual([['id', 'path', true]]);
+    expect(Object.keys(operacao.responses)).toEqual([
+      '200',
+      '400',
+      '404',
+      '405',
+      '500',
+    ]);
+  });
+
+  it('nao documenta a rota de compatibilidade com o legado', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+
+    expect(Object.keys(res.body.paths)).not.toContain(
+      '/api/reunioes/{caminho}',
+    );
+  });
+
+  it('descreve os schemas do resumo com listas aninhadas e semaforo enumerado', async () => {
+    const res = await request(app.getHttpServer()).get(
+      `/${CAMINHO_DOCUMENTO_JSON}`,
+    );
+    const schemas = res.body.components.schemas;
+
+    expect(Object.keys(schemas)).toEqual(
+      expect.arrayContaining([
+        'RespostaResumoReuniao',
+        'DadosDaReuniao',
+        'PlantaDaReuniao',
+        'ParticipanteDaReuniao',
+        'PilarDaReuniao',
+        'IndicadorDaReuniao',
+        'PlanoAcaoDaReuniao',
+        'PiapDaReuniao',
+        'EscalonamentoDaReuniao',
+        'ComentarioDaReuniao',
+      ]),
+    );
+    expect(schemas.RespostaResumoReuniao.required).toEqual(
+      expect.arrayContaining([
+        'reuniao',
+        'tempo_total_pilares_segundos',
+        'participantes',
+        'pilares',
+        'indicadores',
+        'planos_acao',
+        'piaps',
+        'comentarios',
+      ]),
+    );
+    expect(schemas.DadosDaReuniao.properties.planta.nullable).toBe(true);
+    expect(schemas.PlanoAcaoDaReuniao.properties.dono.nullable).toBe(true);
+    expect(schemas.PiapDaReuniao.properties.escalonamentos.type).toBe('array');
+    expect(schemas.IndicadorDaReuniao.properties.semaforo.enum).toEqual([
       'VERDE',
       'AMARELO',
       'VERMELHO',

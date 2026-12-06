@@ -2,6 +2,7 @@ import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { criarAdaptadorHttp } from '../src/common/roteamento';
 import { DatabaseService } from '../src/database/database.service';
 import { ErrorsTestController } from './support/errors-test.controller';
 
@@ -21,7 +22,7 @@ describe('Tratamento de erros (integracao)', () => {
       .useValue({ query, queriesExecuted: 0 })
       .compile();
 
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication(criarAdaptadorHttp());
     await app.init();
   });
 
@@ -46,6 +47,15 @@ describe('Tratamento de erros (integracao)', () => {
         caminho: '/api/rota-que-nao-existe',
       });
     });
+
+    it.each(['/API/PIAPS', '/api/Piaps', '/Health', '/Api/dashboard/2'])(
+      'caminho com maiusculas diferentes (%s) responde 404, como o legado',
+      async (caminho) => {
+        const res = await request(app.getHttpServer()).get(caminho).expect(404);
+
+        expect(res.body).toEqual({ erro: 'Rota não encontrada', caminho });
+      },
+    );
 
     it('o caminho informado nao inclui a query string', async () => {
       const res = await request(app.getHttpServer())

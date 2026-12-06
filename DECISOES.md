@@ -21,6 +21,7 @@ Registro das decisões tomadas na substituição do backend legado (C# .NET 8) p
 15. [Rota `GET /api/piaps`](#15-rota-get-apipiaps)
 16. [Rota `GET /api/reunioes`](#16-rota-get-apireunioes)
 17. [Rota `GET /api/dashboard/:plantaId`](#17-rota-get-apidashboardplantaid)
+18. [Rota `GET /api/reunioes/:id/resumo`](#18-rota-get-apireunioesidresumo)
 
 ---
 
@@ -160,7 +161,7 @@ Semanticamente, "banco fora do ar" seria `503 Service Unavailable`. Mantive `500
 ### 7.1 Unitários (obrigatórios): cobertura ≥ 90%
 
 - `npm run test:cov` falha se qualquer métrica global (*statements*, *branches*, *functions*, *lines*) ficar abaixo de **90%**, definido em `coverageThreshold`. A regra é executável: impede regressão silenciosa.
-- **Estado atual:** 100% nas quatro métricas, 638 testes.
+- **Estado atual:** 100% nas quatro métricas, 757 testes.
 - **Excluídos da medição:** `otel-teste.ts` (apoio dos testes), `main.ts` (apenas *bootstrap*) e `*.module.ts` (apenas declaração de dependências, sem lógica). É o critério comum de cobertura; os módulos são exercitados de fato pelos testes de integração, que sobem o `AppModule` real.
 - **Dublês:** `pg` é substituído por um *mock*, então os testes de `DatabaseService` verificam as opções do pool, o contador de consultas (inclusive quando falha) e o encerramento do pool, sem precisar de banco.
 
@@ -198,7 +199,7 @@ Além da suíte automatizada, o comportamento é conferido **contra o legado em 
 | `GET /api/piaps` | N+1 aninhado (44 a 49 consultas) | **Implementada** (seção 15): 3 consultas em lote |
 | `GET /api/reunioes` | N+1 (61 consultas) | **Implementada** (seção 16): 1 consulta com agregações laterais |
 | `GET /api/dashboard/:plantaId` | Dezenas de consultas, estado global | **Implementada** (seção 17): 2 consultas, com leitura lateral das medições |
-| `GET /api/reunioes/:id/resumo` | N+1 e dependências cruzadas | Consultas em lote + montagem em memória |
+| `GET /api/reunioes/:id/resumo` | N+1 (27 a 29 consultas) e dependências cruzadas | **Implementada** (seção 18): 1 consulta com agregações JSON aninhadas |
 
 **Transversal:** índices nas colunas de filtro/junção, versionados em `sql/indices.sql` (confirmados com `EXPLAIN ANALYZE` antes e depois; para `/api/escalonamentos` há a medição na seção 12.2), e medição de consultas por requisição (contador por requisição, seção 14) para comprovar a melhora (de 20–96 consultas para um número pequeno e constante).
 
@@ -304,7 +305,7 @@ Mantidos no corpo por compatibilidade de contrato. `tempo_ms` é o tempo real me
 
 ### 12.6 Como foi validado
 
-- **Unitários:** 638 testes no projeto, 100% de cobertura.
+- **Unitários:** 757 testes no projeto, 100% de cobertura.
 - **Integração com banco mockado:** contrato, filtros, 400, 405 e erros.
 - **Integração com Postgres real:** os 15 itens retornados são idênticos (`toEqual`) à resposta capturada do legado, guardada em `test/fixtures/escalonamentos-legado.json`.
 - **Comparação ao vivo com o legado:** 17 requisições (sem filtro, com barra final, cada filtro, combinações, caixa e espaços, valores em branco, valores inválidos, parâmetro repetido, tentativa de injeção de SQL e parâmetro desconhecido) retornaram status e corpo idênticos.
@@ -604,3 +605,83 @@ Medido com `EXPLAIN ANALYZE` da consulta de snapshots: **69,7 ms sem os índices
 - `src/dashboard/`: `filtro-planta-id.ts` e `filtro-dias.ts` (funções puras), `semaforo.ts`, `tendencia.ts`, `dashboard.repository.ts` (as duas consultas), `dashboard.mapper.ts`, `dashboard.service.ts`, `dashboard.controller.ts` (com a documentação OpenAPI) e os tipos.
 - `src/common/texto/numero-como-legado.ts`: conversão numérica compartilhada que emula o .NET.
 - **Testes:** unitários para cada módulo; integração com banco simulado (contrato, duas consultas nomeadas, `400`, `404`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 41 casos com a resposta capturada do legado (`test/fixtures/dashboard-legado.json`) e confere os planos de execução.
+
+## 18. Rota `GET /api/reunioes/:id/resumo`
+
+### 18.1 Contrato mantido
+
+Medido ao vivo contra o legado, com 65 requisições (32 reuniões reais, incluindo as com mais filhos de cada tipo, e 33 casos de caminho e de erro): **65 respostas idênticas**. Só `tempo_ms` e `consultas_sql` mudam. Dados de borda (campos nulos em todas as tabelas, responsável sem cargo, indicador sem cadastro, valores de override em vários formatos, soma de pilares estourando 32 bits) foram comparados também com linhas temporárias inseridas no banco e removidas depois: **idênticos**.
+
+- **Resposta:** `tempo_ms`, `consultas_sql`, `reuniao` (com `planta` ou `null`), `tempo_total_pilares_segundos`, `participantes`, `pilares`, `indicadores`, `planos_acao` (com `dono` e `comentarios`), `piaps` (com `escalonamentos`) e `comentarios`, nessa ordem.
+- **Valores padrão do legado para nulos**, aplicados no SQL: nível `N1`, textos `""`, números `0`, papel `PARTICIPANTE`, pessoa `Desconhecido`, pilar `Pilar`, indicador `KPI` com unidade `%`, origem `SISTEMA`, autor de comentário `N/A`. Textos de PIAP e de comentário continuam `null` quando são nulos, como no legado.
+- **Indicadores:** `override_valor` é convertido como na seção 17.1 (emulando o `double.TryParse` do .NET); o valor efetivo é o override quando numérico, senão o `real`. **A resposta não traz meta**, apesar de o documento de casos de uso citá-la: o legado não devolve, e o contrato foi mantido.
+- **`tempo_total_pilares_segundos`:** soma inteira de 32 bits, que estoura exatamente como no legado (testado com dois pilares de 2 bilhões de segundos).
+- **Caminho, como no legado:** casa qualquer caminho que comece em `/api/reunioes/` e termine em `/resumo` ou `/resumo/`; o id é o terceiro segmento (`/api/reunioes/5/x/resumo` vale `5`; `/api/reunioes/resumo` e `/api/reunioes//resumo` são `400`). Só dígitos: qualquer outra coisa é `400` `{"erro":"ID de reunião inválido"}`; reunião inexistente é `404` `{"erro":"Reunião não encontrada"}`. Os demais caminhos sob `/api/reunioes/` são `404` de rota. O .NET decodifica na URL só os caracteres não reservados (`%35` vira `5`, `res%75mo` vira `resumo`), e mantém `%20` e `%2F` codificados; a função `caminhoComoLegado` faz o mesmo.
+- **`405`** para métodos diferentes de `GET`.
+
+### 18.2 O semáforo do resumo não é o do dashboard
+
+O legado calcula o semáforo de forma diferente nas duas rotas (comentário no código: "ajuste turno B"). No resumo, para o `OEE`: se o valor é menor que o limite amarelo, é `AMARELO` quando maior ou igual ao verde e `VERMELHO` quando menor; do contrário, `VERDE`. Com os limites cadastrados (verde 85, amarelo 75, ou seja, verde maior que amarelo), isso faz o OEE ser **`VERDE` a partir de 75 e `VERMELHO` abaixo, nunca `AMARELO`**, enquanto o dashboard dá `VERDE` a partir de 85. Os demais indicadores seguem a mesma regra nas duas rotas.
+
+Mantive o comportamento do legado (função `calcularSemaforoDoResumo`, com testes para os dois formatos de limites), porque a decisão é de contrato. **Ponto para decisão do negócio:** se a regra do dashboard for a correta, basta trocar a função, e a suíte contra o legado (fixture) mostra exatamente quais casos mudam.
+
+### 18.3 Desempenho: de 27 a 29 consultas para 1
+
+O legado fazia, por requisição, uma consulta para a reunião, uma para a planta e uma por participante, pilar, indicador (definição e meta), responsável e comentário de cada plano, escalonamentos por PIAP e autor de cada comentário, tudo com SQL concatenado: **27 a 29 consultas por requisição**.
+
+Agora é **uma única consulta** (`resumo.reuniao`): a reunião vem com a planta por `LEFT JOIN` e cada seção como um *array* JSON montado por subconsulta correlacionada (`json_agg` com `ORDER BY`), com comentários dos planos e escalonamentos aninhados dentro do pai. O Node recebe um objeto quase pronto; o mapper só converte o override do indicador, calcula o semáforo e soma os pilares.
+
+| Chamada | Legado | Novo |
+|---|---|---|
+| Consultas SQL | 27 a 29 | **1** |
+| `/api/reunioes/5/resumo` | 103 ms | **2,8 ms** |
+| `/api/reunioes/2330/resumo` | 121 ms | **3,5 ms** |
+| `/api/reunioes/11233/resumo` | 111 ms | **2,7 ms** |
+| reunião inexistente | 5,8 ms | **2,1 ms** |
+
+Sob carga (`autocannon`, 6 s, container local, 0 erros), na reunião 2330: 2.335 req/s com 10 conexões (p99 8 ms), 2.250 req/s com 50 (p99 42 ms) e 2.190 req/s com 200 (p99 125 ms).
+
+**Por que uma consulta e não várias.** A primeira versão tinha 9 consultas, as 8 de detalhe em paralelo (`Promise.all`) depois da busca da reunião. Funcionava e tinha latência parecida, mas o servidor Node é limitado pelo número de consultas por segundo, e a vazão ficou em 1.180 a 1.350 req/s. Com uma consulta a vazão subiu para cerca de 2.250 req/s (+75%), sem ocupar até 8 conexões do pool por requisição. Ganho adicional: todas as seções saem do mesmo *snapshot* do banco, sem risco de uma seção refletir uma gravação que a outra ainda não viu.
+
+**Custo conhecido.** Nesse volume o planejamento da consulta (0,9 ms) pesa tanto quanto a execução (0,8 ms). O próximo ganho possível é usar instruções preparadas nomeadas no `DatabaseService`, para o Postgres reaproveitar o plano; fica como evolução geral, pois afetaria todas as rotas e precisa ser medido com o pool em uso.
+
+### 18.4 Índices
+
+Em `sql/indices.sql` entrou um índice novo; os demais já existiam (seções 12.2, 15.3 e 16.3):
+
+| Índice | Atende |
+|---|---|
+| `idx_indicador_valor_reuniao_id` em `(reuniao_id, id)` (novo) | indicadores da reunião, em ordem de `id`, lidos só no índice |
+| `idx_plano_acao_reuniao_id` | planos de ação da reunião |
+| `idx_piap_reuniao_id` | PIAPs da reunião |
+| `idx_escalonamento_piap_id` | escalonamentos de cada PIAP |
+| `idx_comentario_entidade_recentes` | comentários da reunião e de cada plano |
+
+Medido com `EXPLAIN ANALYZE`: a busca dos indicadores de uma reunião passa de **7,1 ms (varredura de 64 mil linhas) para 0,07 ms**. `reuniao_usuario` e `reuniao_pilar` têm chave primária começando por `reuniao_id`; `pessoa`, `pilar`, `indicador` e `planta` são lidas pela chave primária ou, por serem minúsculas, por varredura barata. A suíte com Postgres real confirma que os cinco índices existem e que as consultas de apoio não fazem `Seq Scan`.
+
+### 18.5 Ordem dos itens: decisão explícita
+
+O legado lê cada lista **sem `ORDER BY`**, então a ordem dependia do plano do Postgres. Descoberta durante a validação: nos comentários, o legado devolvia ordem diferente conforme existisse ou não o índice `idx_comentario_entidade_recentes` (com o índice, saía por data decrescente; sem ele, na ordem física, que é a de `id`). A comparação com o legado foi feita **sem esse índice**, ou seja, no banco como foi entregue, e a ordem física coincide com `id` crescente.
+
+A nova rota ordena sempre de forma explícita e estável, independente de índices: participantes por `pessoa_id`, pilares por `pilar_id` e o resto por `id`. É a mesma ordem do banco entregue, e agora não muda se um índice for criado.
+
+### 18.6 Correções transversais encontradas nesta etapa
+
+- **Maiúsculas e minúsculas nas rotas.** O legado compara o caminho de forma exata: `/API/PIAPS` ou `/Health` são `404`. O Express é insensível a maiúsculas por padrão e respondia `200`, divergindo em **todas** as rotas. Passei a criar o servidor com `case sensitive routing` (`src/common/roteamento.ts`, usado no `main.ts` e nos testes de integração), com teste de `404` para quatro variações. Isso exigiu declarar `express` como dependência direta no `package.json` (já estava instalado como dependência do Nest, na mesma versão do lockfile).
+- **Decodificação do id no dashboard.** A seção 17 decodificava qualquer escape no segmento do id, de modo que `/api/dashboard/%202` (espaço antes do 2) respondia `200`. O legado só decodifica caracteres não reservados e responde `400`. Corrigido com a mesma função `caminhoComoLegado`, e cinco casos novos entraram na comparação com o legado (`dashboard-legado.json`).
+- **Cabeçalho `X-Powered-By`** desligado (o legado não anuncia o framework, e o Sonar aponta a divulgação de versão).
+- **`.prettierignore`** com `test/fixtures`: o Prettier reformatava os JSON capturados do legado (um caso por linha), gerando diffs de milhares de linhas.
+
+### 18.7 Divergências e ressalvas
+
+- **Escape de `%` malformado** (`/api/reunioes/%ZZ/resumo`): o Express recusa antes de chegar à rota, com `400` `{"erro":"Requisição inválida"}`; o legado responde `400` `{"erro":"ID de reunião inválido"}`. Mesmo status, mensagem diferente, num caminho que nenhum cliente real gera. Vale também para o dashboard.
+- **`caminho` do `404` de rota** mostra o caminho como veio; o legado mostra o caminho já com os não reservados decodificados (só aparece em `404` de rota com escapes como `%75`).
+- **Id acima do maior `bigint`** (9223372036854775807) é `404` direto, sem consulta ao banco. O legado concatenava o número no SQL e também respondia `404`, depois de consultar.
+- **`Infinity` e `NaN`** no override não são aceitos (seção 17.4).
+- **Não portado:** cache de pessoas, acúmulo de metas em memória, log de consolidação e demais estados globais, que não chegam à resposta. Isso elimina também as consultas de meta por indicador e de definição por item.
+
+### 18.8 Organização e validação
+
+- `src/resumo-reuniao/`: `filtro-reuniao-id.ts` (lê o caminho), `semaforo-resumo.ts`, `resumo-reuniao.repository.ts` (a consulta), `resumo-reuniao.mapper.ts`, `resumo-reuniao.service.ts`, `resumo-reuniao.controller.ts` e os tipos (que também alimentam o OpenAPI). O controller tem a rota documentada `:id/resumo` e uma rota `{*caminho}` oculta da documentação, que reproduz os caminhos atípicos aceitos pelo legado.
+- `src/common/texto/caminho-como-legado.ts`: decodificação e leitura de segmentos, compartilhada com o dashboard.
+- **Testes:** unitários para cada módulo; integração com banco simulado (contrato, consulta única e nomeada, indicadores com override, itens aninhados, várias formas de caminho, `400`, `404`, `405`, `500` sem vazamento e banco indisponível); e integração com Postgres real, que compara 65 casos com a resposta capturada do legado (`test/fixtures/resumo-reuniao-legado.json`) e confere os índices e planos de execução.

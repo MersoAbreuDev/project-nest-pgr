@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
+import { criarAdaptadorHttp } from '../../src/common/roteamento';
 import { DatabaseService } from '../../src/database/database.service';
 import { registrarConsulta } from '../../src/observabilidade/contexto-requisicao';
 
@@ -20,7 +21,7 @@ export async function criarAppComBancoFalso(
     })
     .compile();
 
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication(criarAdaptadorHttp());
   await app.init();
   return app;
 }
@@ -30,7 +31,7 @@ export async function criarAppComBancoReal(): Promise<INestApplication> {
     imports: [AppModule],
   }).compile();
 
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication(criarAdaptadorHttp());
   await app.init();
   return app;
 }
