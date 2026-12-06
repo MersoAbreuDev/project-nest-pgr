@@ -161,6 +161,9 @@ describe('app.config', () => {
       expect(
         loadTelemetriaConfig({ OTEL_EXPORTER_OTLP_ENDPOINT: '  ' }),
       ).toBeNull();
+      expect(
+        loadTelemetriaConfig({ OTEL_EXPORTER_OTLP_ENDPOINT: '///' }),
+      ).toBeNull();
     });
 
     it.each(['true', 'TRUE', ' true '])(

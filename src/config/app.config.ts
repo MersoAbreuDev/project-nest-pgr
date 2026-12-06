@@ -70,10 +70,18 @@ export interface TelemetriaConfig {
   intervaloMetricasMs: number;
 }
 
+function semBarraFinal(valor: string): string {
+  let fim = valor.length;
+  while (fim > 0 && valor[fim - 1] === '/') {
+    fim--;
+  }
+  return valor.slice(0, fim);
+}
+
 export function loadTelemetriaConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): TelemetriaConfig | null {
-  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim().replace(/\/+$/, '');
+  const endpoint = semBarraFinal(env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() ?? '');
   if (env.OTEL_SDK_DISABLED?.trim().toLowerCase() === 'true' || !endpoint) {
     return null;
   }
