@@ -1,0 +1,68 @@
+services:
+  pgr-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pgr_teste
+      POSTGRES_USER: pgr_dev
+      POSTGRES_PASSWORD: ${PGR_DB_PASSWORD:?defina PGR_DB_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-768MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - jit=off
+      - -c
+      - max_connections=100
+    volumes:
+      - pgr_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pgr_dev -d pgr_teste"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  pgr-carga:
+    build:
+      context: .
+      dockerfile: Dockerfile.carga
+    restart: "no"
+    depends_on:
+      pgr-postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: pgr-postgres
+      PGUSER: pgr_dev
+      PGDATABASE: pgr_teste
+      PGPASSWORD: ${PGR_DB_PASSWORD:?defina PGR_DB_PASSWORD}
+
+  pgr-api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      pgr-postgres:
+        condition: service_healthy
+      pgr-carga:
+        condition: service_completed_successfully
+    environment:
+      PORT: 3300
+      PGR_DB_HOST: pgr-postgres
+      PGR_DB_PORT: 5432
+      PGR_DB_NAME: pgr_teste
+      PGR_DB_USER: pgr_dev
+      PGR_DB_PASSWORD: ${PGR_DB_PASSWORD:?defina PGR_DB_PASSWORD}
+      PGR_DB_POOL_MAX: ${PGR_DB_POOL_MAX:-20}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    expose:
+      - "3300"
+
+volumes:
+  pgr_postgres_data:
